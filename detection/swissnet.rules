@@ -9,7 +9,8 @@
 # from an isolated lab: 4400003 and 4400005 fire (and on swissnet_dot_clienthello.pcap);
 # 4400001 stays silent, as intended, because the bot's own lookup is inside TLS; 4400002
 # could not be exercised, since the bot was pointed at a lab address. 4400004 rev 1 did not
-# fire on the real first C2 message and was revised; rev 2 is untested. Captures in this
+# fire on the real first C2 message and was revised; rev 2 fires on it (and on
+# swissnet_c2_first_message.pcap) and stays silent on a TLS ClientHello. Captures in this
 # directory have zeroed TCP checksums: replay with -k none. The JA3 rule needs ja3
 # fingerprinting enabled in suricata.yaml.
 # SIDs are in a placeholder range (4400000+); renumber for your ruleset.
@@ -47,7 +48,7 @@ alert tcp any any -> 4.4.8.8 853 (msg:"swissnet DoT resolver 4.4.8.8:853"; \
 # ciphertext length (high byte 0x00), a 12-byte nonce, the ciphertext and a 16-byte tag,
 # filling the packet exactly, where TLS would start with 0x16. rev 2: rev 1 assumed the
 # length field covered everything after it and did not fire on the real first message
-# (59 bytes, length field 29). rev 2 has not been re-run yet. Other length-prefixed protocols run on 443
+# (59 bytes, length field 29). Other length-prefixed protocols run on 443
 # could match; treat as a lead, not a verdict.
 alert tcp any any -> any 443 (msg:"swissnet-style length-prefixed non-TLS frame on 443 (hunt)"; \
     flow:established,to_server; dsize:44<>131; \

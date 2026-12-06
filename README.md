@@ -217,12 +217,13 @@ Rule files are in [`detection/`](detection/).
 **What has been tested** (Suricata 7.0.3; all five rules load without errors):
 
 - *Seen to fire on real lab traffic:* the `4.4.8.8` rule and the JA3 rule, each also on the published DoT
-  capture.
+  capture; and the framing hunt rule, on the bot's real first C2 message and on the published capture of it.
 - *Confirmed silent, as intended:* the C2 domain rule. The bot's own lookup is inside TLS, so that rule only
   catches other software resolving the name.
-- *Revised after the lab, re-test pending:* the framing hunt rule. Its first version assumed the length
-  field covered the whole message. On the real first message it did not fire, because the field counts only
-  the ciphertext. The rule now allows for the nonce and tag. Until it is re-run, treat it as untested.
+- *About the framing hunt rule:* its first version assumed the length field covered the whole message and
+  did not fire on the real one, because the field counts only the ciphertext. The revised rule allows for
+  the nonce and tag. It fires on the real message and stays silent on a TLS ClientHello and on a frame of
+  the old, wrong shape. It is still a hunt rule: other protocols on port 443 could share the layout.
 - *Not testable in the lab:* the C2 address rule, since the bot was pointed at a lab address.
 
 ## 10. Confidence & caveats
@@ -254,7 +255,8 @@ Rule files are in [`detection/`](detection/).
 - **Revision 4 (2026-12-05).** A second lab run settled the certificate question by observation: with a
   cipher the bot can perform, it completed the handshake against a self-signed certificate, so it does not
   validate. Added the observed DNS query, the first C2 message with its timing and a capture of it, and
-  corrected the meaning of the length field. The framing hunt rule was revised to match.
+  corrected the meaning of the length field. The framing hunt rule was revised to match and now fires on the
+  real message.
 - **Revision 3 (2026-12-05).** Withdrew revision 2's certificate "correction". The connection reset seen in
   the lab is explained by the stand-in resolver choosing a cipher the bot cannot perform, not by a
   certificate check, so the question is open again and the report says so. Recorded that the JA3 rule fires.

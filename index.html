@@ -373,9 +373,9 @@ h3 .when{font-family:var(--mono);font-size:11px;font-weight:500;color:var(--mute
         <thead><tr><th>File</th><th>What it covers</th><th>Tested</th></tr></thead>
         <tbody>
           <tr><td class="m"><a href="detection/swissnet.yar">swissnet.yar</a></td><td>The binary, by its lock-file paths and process name</td><td>Compiles cleanly; matches both builds on disk and the running process in memory; matched nothing else in my store of other captured malware</td></tr>
-          <tr><td class="m"><a href="detection/swissnet.rules">swissnet.rules</a></td><td>The DoT client&rsquo;s JA3, DoT to <code class="inl">4.4.8.8</code>, the C2 name and address, and a hunt rule for the C2 message shape on port 443</td><td>Loads in Suricata 7.0.3. The <code class="inl">4.4.8.8</code> rule fired on real lab traffic. So did the JA3 rule, on the lab capture and the published one. The hunt rule missed the real first message and has been revised; the revision is not yet re-run</td></tr>
+          <tr><td class="m"><a href="detection/swissnet.rules">swissnet.rules</a></td><td>The DoT client&rsquo;s JA3, DoT to <code class="inl">4.4.8.8</code>, the C2 name and address, and a hunt rule for the C2 message shape on port 443</td><td>Loads in Suricata 7.0.3. The <code class="inl">4.4.8.8</code> rule fired on real lab traffic. So did the JA3 rule, on the lab capture and the published one. The hunt rule missed the real first message in its first version; the revised rule fires on it and stays silent on a TLS handshake</td></tr>
           <tr><td class="m"><a href="detection/swissnet_dot_clienthello.pcap">swissnet_dot_clienthello.pcap</a></td><td>One DoT connection attempt from the lab, sanitized</td><td>Reproduces the JA3 and JA4; the <code class="inl">4.4.8.8</code> rule fires on it (replay with checksum validation off)</td></tr>
-          <tr><td class="m"><a href="detection/swissnet_c2_first_message.pcap">swissnet_c2_first_message.pcap</a></td><td>The bot&rsquo;s first message to a stand-in server on port 443, and its close 70 seconds later, sanitized</td><td>For checking the message layout and testing your own rules</td></tr>
+          <tr><td class="m"><a href="detection/swissnet_c2_first_message.pcap">swissnet_c2_first_message.pcap</a></td><td>The bot&rsquo;s first message to a stand-in server on port 443, and its close 70 seconds later, sanitized</td><td>The revised hunt rule fires on it (replay with checksum validation off)</td></tr>
         </tbody>
       </table>
     </div>
@@ -422,7 +422,7 @@ h3 .when{font-family:var(--mono);font-size:11px;font-weight:500;color:var(--mute
       <li><strong>The Mirai comparison</strong> was done by hand against the leaked source. It is a judgement, not a similarity score.</li>
     </ul>
     <ul class="list">
-      <li>The server&rsquo;s side of the exchange was not reproduced in the lab, and the revised hunt rule for the first message has not been re-run.</li>
+      <li>The server&rsquo;s side of the exchange was not reproduced in the lab.</li>
       <li>I do not know which TLS implementation the bot uses.</li>
       <li>The five packet floods were confirmed as five distinct senders but not labelled one by one.</li>
       <li>The aarch64 build was matched by shared markers, not decompiled separately.</li>
