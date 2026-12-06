@@ -8,7 +8,8 @@
  * also carries are too generic to match on alone.
  *
  * Validated 2026-12-05 with YARA 4.5.0: compiles cleanly, matches both samples (all seven
- * strings present in each), and matched nothing else in a store of other captured malware.
+ * strings present in each), matches the running process's memory, and matched nothing else
+ * in a store of other captured malware.
  */
 rule swissnet_bot
 {
