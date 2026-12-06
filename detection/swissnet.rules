@@ -1,0 +1,45 @@
+# swissnet — Suricata rules.
+#
+# The bot resolves its C2 over DNS-over-TLS, so its own lookups are not visible as DNS.
+# Its C2 link is a raw (non-TLS) byte stream on TCP 443. These rules cover what a network
+# sensor can see: the C2 name and address, a DoT connection to an address no ordinary
+# client uses, and the shape of the C2 framing.
+#
+# Written from static analysis. I have no capture of real swissnet traffic, so none of
+# these rules has been seen to fire on it. Tested with Suricata 7.0.3 on 2026-12-05: the
+# file loads, and the hunt rule (4400004) was exercised with hand-built packets: it fires
+# on a frame of the right shape and stays silent on a TLS ClientHello and on a frame whose
+# length field does not match the packet.
+# SIDs are in a placeholder range (4400000+); renumber for your ruleset.
+
+# C2 domain looked up in cleartext DNS. The bot itself uses DoT, so this fires on other
+# software (or an analyst) resolving the name, not on the bot.
+alert dns any any -> any any (msg:"swissnet C2 domain lookup"; \
+    dns.query; content:"swissnet711911.top"; nocase; endswith; \
+    classtype:trojan-activity; sid:4400001; rev:1;)
+
+# Connection to the C2 address on 443.
+alert tcp any any -> 195.178.110.90 443 (msg:"swissnet C2 address"; \
+    flow:to_server; flags:S,12; \
+    classtype:trojan-activity; \
+    threshold:type limit, track by_src, seconds 300, count 1; \
+    sid:4400002; rev:1;)
+
+# DNS-over-TLS to 4.4.8.8, the fourth resolver in the bot's list. It is not a known public
+# DoT resolver (it reads like a transposed 8.8.4.4), so ordinary clients do not connect to it.
+alert tcp any any -> 4.4.8.8 853 (msg:"swissnet DoT resolver 4.4.8.8:853"; \
+    flow:to_server; flags:S,12; \
+    classtype:trojan-activity; \
+    threshold:type limit, track by_src, seconds 300, count 1; \
+    sid:4400003; rev:1;)
+
+# HUNT RULE: the C2 framing on 443. A client message that starts with a 2-byte big-endian
+# length (high byte 0x00) and whose length field accounts for the rest of the packet
+# exactly, where TLS would start with 0x16. Other length-prefixed protocols run on 443
+# could match; treat as a lead, not a verdict.
+alert tcp any any -> any 443 (msg:"swissnet-style length-prefixed non-TLS frame on 443 (hunt)"; \
+    flow:established,to_server; dsize:42<>96; \
+    content:"|00|"; depth:1; byte_jump:2,0; isdataat:!1,relative; \
+    classtype:bad-unknown; \
+    threshold:type limit, track by_src, seconds 300, count 1; \
+    sid:4400004; rev:1;)
