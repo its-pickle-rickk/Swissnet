@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <rect x="0" y="0" width="1200" height="630" fill="#191919"/>
+  <rect x="0.5" y="0.5" width="1199" height="629" fill="none" stroke="#2c2c2c" stroke-width="1"/>
+
+  <!-- eyebrow with orange tick -->
+  <rect x="80" y="86" width="6" height="26" rx="2" fill="#4fc3b6"/>
+  <text x="102" y="106" fill="#9c9c9c" font-size="22" letter-spacing="3" font-weight="600">HONEYPOT THREAT INTELLIGENCE</text>
+
+  <!-- title -->
+  <text x="78" y="238" fill="#efefef" font-size="104" font-weight="700" font-family="'SFMono-Regular', ui-monospace, 'DejaVu Sans Mono', Menlo, Consolas, monospace">swissnet</text>
+  <rect x="82" y="262" width="300" height="5" rx="2.5" fill="#4fc3b6"/>
+
+  <!-- tagline -->
+  <text x="80" y="336" fill="#e3e3e3" font-size="40" font-weight="600">A Linux DDoS bot that hides its C2 in encrypted DNS</text>
+
+  <!-- description, two lines -->
+  <text x="80" y="398" fill="#9c9c9c" font-size="25">It finds its control server over DNS-over-TLS, guards its config with a</text>
+  <text x="80" y="432" fill="#9c9c9c" font-size="25">non-standard cipher, and carries a remote shell behind its flood commands.</text>
+
+  <!-- fact chips -->
+  <g font-size="22" font-weight="600">
+    <rect x="80"  y="486" width="246" height="48" rx="24" fill="#222" stroke="#3a3a3a" stroke-width="1"/>
+    <text x="203" y="516" fill="#d8d8d8" text-anchor="middle">DNS-over-TLS</text>
+
+    <rect x="342" y="486" width="252" height="48" rx="24" fill="#222" stroke="#3a3a3a" stroke-width="1"/>
+    <text x="468" y="516" fill="#d8d8d8" text-anchor="middle">YARA + Suricata</text>
+
+    <rect x="610" y="486" width="232" height="48" rx="24" fill="#222" stroke="#3a3a3a" stroke-width="1"/>
+    <text x="726" y="516" fill="#d8d8d8" text-anchor="middle">remote shell</text>
+  </g>
+
+  <!-- footer repo -->
+  <text x="80" y="588" fill="#6f6f6f" font-size="22" font-family="ui-monospace, 'DejaVu Sans Mono', Menlo, Consolas, monospace">its-pickle-rickk.github.io/Swissnet</text>
+</svg>

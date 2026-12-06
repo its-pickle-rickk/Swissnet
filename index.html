@@ -1,0 +1,464 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>swissnet: a Linux DDoS bot that hides its C2 in encrypted DNS</title>
+<meta name="description" content="Honeypot analysis of swissnet, a Linux DDoS bot that finds its control server over DNS-over-TLS, guards its config with a non-standard cipher and carries a remote shell. With YARA and Suricata rules.">
+<meta name="author" content="its_pickle_rickk">
+<meta name="fediverse:creator" content="@its_pickle_rickk@infosec.exchange">
+<link rel="me" href="https://infosec.exchange/@its_pickle_rickk">
+<link rel="canonical" href="https://its-pickle-rickk.github.io/Swissnet/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Phoenix A honeypot project">
+<meta property="og:title" content="swissnet: a Linux DDoS bot that hides its C2 in encrypted DNS">
+<meta property="og:description" content="Honeypot analysis of swissnet, a Linux DDoS bot that finds its control server over DNS-over-TLS, guards its config with a non-standard cipher and carries a remote shell. With YARA and Suricata rules.">
+<meta property="og:url" content="https://its-pickle-rickk.github.io/Swissnet/">
+<meta property="og:image" content="https://its-pickle-rickk.github.io/Swissnet/card.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="2400">
+<meta property="og:image:height" content="1260">
+<meta property="og:image:alt" content="Card reading: Honeypot threat intelligence. swissnet. A Linux DDoS bot that hides its C2 in encrypted DNS. DNS-over-TLS, YARA + Suricata, remote shell.">
+<meta property="article:published_time" content="2026-12-05">
+<meta property="article:modified_time" content="2026-12-05">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="swissnet: a Linux DDoS bot that hides its C2 in encrypted DNS">
+<meta name="twitter:description" content="Honeypot analysis of swissnet, a Linux DDoS bot that finds its control server over DNS-over-TLS, guards its config with a non-standard cipher and carries a remote shell. With YARA and Suricata rules.">
+<meta name="twitter:image" content="https://its-pickle-rickk.github.io/Swissnet/card.png">
+<meta name="twitter:image:alt" content="Card reading: Honeypot threat intelligence. swissnet. A Linux DDoS bot that hides its C2 in encrypted DNS. DNS-over-TLS, YARA + Suricata, remote shell.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap">
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{-webkit-text-size-adjust:100%}
+body{margin:0}
+img{max-width:100%}
+[hidden]{display:none!important}
+:root{
+  --bg:#f6f4ef; --surface:#ffffff; --panel:#f0ece3; --fg:#1b1d23; --muted:#5a6069;
+  --border:#e2ded3; --line:#d7d2c6;
+  --accent:#8b2252;
+  --signal:#c04a22;
+  --ok:#277a53;
+  --code:#24272e; --cm:#8c9099; --st:#277a53; --kw:#8544ad; --hl:#c04a22; --num:#8b2252;
+  --chip:#f5ecf0; --chip-fg:#8b2252;
+  --mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --disp:"Space Grotesk",system-ui,sans-serif;
+  --body:"Inter",system-ui,-apple-system,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0d1016; --surface:#161a22; --panel:#10131a; --fg:#e7e4dc; --muted:#99a0ab;
+  --border:#262c37; --line:#2a313d;
+  --accent:#e88aaf; --signal:#ff8a5c; --ok:#79cf9f;
+  --code:#d8dbe2; --cm:#6a7280; --st:#79cf9f; --kw:#c79bf0; --hl:#ff9a6b; --num:#e88aaf;
+  --chip:#2a1a22; --chip-fg:#e88aaf;
+  color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --bg:#0d1016; --surface:#161a22; --panel:#10131a; --fg:#e7e4dc; --muted:#99a0ab;
+  --border:#262c37; --line:#2a313d;
+  --accent:#e88aaf; --signal:#ff8a5c; --ok:#79cf9f;
+  --code:#d8dbe2; --cm:#6a7280; --st:#79cf9f; --kw:#c79bf0; --hl:#ff9a6b; --num:#e88aaf;
+  --chip:#2a1a22; --chip-fg:#e88aaf;
+  color-scheme:dark;
+}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);line-height:1.6;
+  font-size:16px;-webkit-font-smoothing:antialiased;letter-spacing:-0.004em}
+.gutter{padding-left:max(18px,env(safe-area-inset-left,0px));padding-right:max(18px,env(safe-area-inset-right,0px))}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:20;
+  background:var(--surface)}
+.topbar{position:sticky;top:env(safe-area-inset-top,0px);z-index:15;
+  background:color-mix(in srgb,var(--surface) 86%,transparent);backdrop-filter:blur(10px);
+  border-bottom:1px solid var(--border)}
+.topbar .in{max-width:62rem;margin:0 auto;display:flex;align-items:center;gap:14px;height:52px}
+.mark{font-family:var(--mono);font-weight:700;font-size:15px;letter-spacing:-0.02em;display:flex;align-items:center;gap:8px}
+.mark .dot{width:8px;height:8px;border-radius:50%;background:var(--signal);box-shadow:0 0 0 3px color-mix(in srgb,var(--signal) 22%,transparent)}
+.mark b{color:var(--accent)}
+.topbar .sp{flex:1}
+.tlp{font-family:var(--mono);font-size:10.5px;font-weight:700;letter-spacing:.08em;
+  padding:3px 7px;border:1px solid var(--line);border-radius:5px;color:var(--muted)}
+.tbtn{font:inherit;font-size:13px;cursor:pointer;background:transparent;color:var(--muted);
+  border:1px solid var(--border);border-radius:7px;width:34px;height:30px;display:grid;place-items:center;padding:0}
+.tbtn:hover{color:var(--fg);border-color:var(--line)}
+.tbtn svg{width:16px;height:16px}
+main{max-width:52rem;margin:0 auto;padding-top:34px;padding-bottom:72px}
+section{margin-top:40px}
+.prose p{margin:0 0 14px;max-width:40rem}
+.eyebrow{font-family:var(--mono);font-size:11.5px;font-weight:700;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--signal);margin:0 0 14px}
+h1{font-family:var(--disp);font-weight:700;font-size:clamp(2.3rem,7vw,3.5rem);line-height:1.02;
+  letter-spacing:-0.03em;margin:0;text-wrap:balance}
+h1 .slash{color:var(--muted);font-weight:500}
+.lede{font-family:var(--disp);font-weight:500;font-size:clamp(1.12rem,2.6vw,1.4rem);line-height:1.4;
+  color:var(--fg);margin:18px 0 0;max-width:34rem;text-wrap:balance;letter-spacing:-0.01em}
+.abstract{margin-top:22px}
+.abstract p{color:var(--muted);max-width:40rem}
+.facts{display:flex;flex-wrap:wrap;gap:8px;margin-top:26px}
+.fact{font-family:var(--mono);font-size:12px;font-weight:500;line-height:1.3;
+  background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:9px 12px;min-width:0}
+.fact b{color:var(--accent);font-weight:700}
+.fact .s{color:var(--signal);font-weight:700}
+h2{font-family:var(--disp);font-weight:600;font-size:1.6rem;letter-spacing:-0.02em;line-height:1.1;
+  margin:0 0 4px;text-wrap:balance}
+.kick{font-family:var(--mono);font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--accent);display:block;margin-bottom:10px}
+h3{font-family:var(--disp);font-weight:600;font-size:1.12rem;letter-spacing:-0.01em;margin:26px 0 8px}
+.rule{height:1px;background:var(--border);border:0;margin:0}
+.code{background:var(--panel);border:1px solid var(--border);border-radius:10px;overflow-x:auto;margin:16px 0}
+.code pre{margin:0;padding:15px 16px;min-width:0}
+.code code{font-family:var(--mono);font-size:13px;line-height:1.65;color:var(--code);white-space:pre;letter-spacing:0}
+.code .cap{display:flex;gap:8px;align-items:center;padding:8px 14px;border-bottom:1px solid var(--border);
+  font-family:var(--mono);font-size:11px;font-weight:600;letter-spacing:.03em;color:var(--muted);flex-wrap:wrap}
+.code .cap .tag{color:var(--accent)}
+.code .cap .sp{flex:1}
+.cm{color:var(--cm)} .st{color:var(--st)} .kw{color:var(--kw)} .hl{color:var(--hl);font-weight:700} .nm{color:var(--num)}
+code.inl{font-family:var(--mono);font-size:.88em;background:var(--panel);border:1px solid var(--border);
+  padding:1px 5px;border-radius:5px;color:var(--fg);word-break:break-word}
+.tw{overflow-x:auto;margin:16px 0;border:1px solid var(--border);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:13.5px;min-width:0}
+th,td{text-align:left;padding:9px 13px;border-bottom:1px solid var(--border);vertical-align:top}
+thead th{font-family:var(--mono);font-size:10.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;
+  color:var(--muted);background:var(--panel)}
+tbody tr:last-child td{border-bottom:0}
+td.m,th.m{font-family:var(--mono);font-size:12.5px;white-space:nowrap}
+td .ty{font-family:var(--mono);font-weight:700;color:var(--accent)}
+.lin td:first-child{color:var(--signal);font-family:var(--mono);font-weight:600;white-space:nowrap}
+.call{border:1px solid var(--border);border-left:3px solid var(--signal);background:var(--surface);
+  border-radius:10px;padding:14px 16px;margin:18px 0}
+.call.ok{border-left-color:var(--ok)}
+.call .h{font-family:var(--disp);font-weight:600;font-size:.98rem;margin:0 0 4px}
+.call p{margin:0;color:var(--muted);font-size:14.5px;max-width:42rem}
+.call.ok .h{color:var(--ok)}
+.cp{font:inherit;font-family:var(--mono);font-size:10.5px;font-weight:600;cursor:pointer;
+  background:transparent;border:1px solid var(--line);border-radius:5px;color:var(--muted);padding:2px 7px}
+.cp:hover{color:var(--fg)} .cp.done{color:var(--ok);border-color:var(--ok)}
+.ioc dt{font-family:var(--mono);font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
+  color:var(--muted);margin-top:14px}
+.ioc dd{margin:3px 0 0;font-family:var(--mono);font-size:13px;word-break:break-word}
+.ioc dd .hash{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sins{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0}
+.sin{font-family:var(--mono);font-size:11.5px;font-weight:600;letter-spacing:.04em;
+  background:var(--chip);color:var(--chip-fg);border-radius:6px;padding:5px 10px}
+footer{margin-top:56px;border-top:1px solid var(--border);padding-top:20px;color:var(--muted);font-size:12.5px}
+footer p{margin:0 0 6px;max-width:40rem}
+footer .mono{font-family:var(--mono)}
+a{color:var(--accent);text-decoration:none;border-bottom:1px solid color-mix(in srgb,var(--accent) 35%,transparent)}
+a:hover{border-bottom-color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:3px}
+.load{opacity:0;transform:translateY(8px);animation:rise .6s cubic-bezier(.2,.7,.2,1) forwards}
+@media (prefers-reduced-motion:reduce){.load{animation:none;opacity:1;transform:none}}
+@keyframes rise{to{opacity:1;transform:none}}
+@media (max-width:560px){ main{padding-top:24px} h2{font-size:1.4rem} .code code{font-size:12px} }
+.byline{font-family:var(--mono);font-size:11.5px;color:var(--muted);margin:14px 0 0;letter-spacing:.01em}
+.note{font-size:13.5px;color:var(--muted);max-width:40rem;margin:10px 0 0}
+.sin i{font-style:normal;font-weight:500;opacity:.75}
+.sin.off{background:transparent;border:1px dashed var(--line);color:var(--muted)}
+.ev{font-family:var(--mono);font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
+  border:1px solid var(--line);border-radius:4px;padding:1px 5px;white-space:nowrap;color:var(--muted);vertical-align:1px}
+.ev.s{color:var(--signal);border-color:color-mix(in srgb,var(--signal) 45%,transparent)}
+.ev.l{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,transparent)}
+.ev.c{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 45%,transparent)}
+.lv{font-family:var(--mono);font-size:11px;font-weight:700;border-radius:4px;padding:2px 7px;white-space:nowrap;
+  background:var(--panel);border:1px solid var(--border);color:var(--muted)}
+.lv.x{color:var(--signal);border-color:color-mix(in srgb,var(--signal) 45%,transparent)}
+.lv.p{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 45%,transparent)}
+.lv.u{border-style:dashed}
+ul.list,ul.legend{margin:10px 0 16px;padding-left:1.15rem;max-width:42rem}
+ul.list li{margin:0 0 8px}
+ul.legend{list-style:none;padding-left:0;font-size:14px;color:var(--muted)}
+ul.legend li{margin:0 0 7px}
+ul.legend .lv{display:inline-block;min-width:4.6rem;text-align:center;margin-right:8px}
+.ioc dd.sub{font-size:12.5px;color:var(--muted);font-family:var(--body)}
+.ioc.fp{margin:0 0 6px}
+.ioc.fp dt{margin-top:8px}
+td:last-child .ev{display:inline-block;margin:0 2px 2px 0}
+.lin td:last-child{white-space:nowrap}
+.lin td:nth-child(2){min-width:11rem}
+.tl td.m{color:var(--signal);font-weight:600}
+section>h2+.prose,section>h2+ul,section>h2+dl{margin-top:10px}
+
+:root{--accent:#0f766e;--signal:#b4532a;--chip:#e3f4f1;--chip-fg:#0f766e;--num:#0f766e;--hl:#b4532a}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--accent:#5fd1c4;--signal:#ff9a6b;--chip:#10282a;--chip-fg:#5fd1c4;--num:#5fd1c4;--hl:#ff9a6b}}
+:root[data-theme="dark"]{--accent:#5fd1c4;--signal:#ff9a6b;--chip:#10282a;--chip-fg:#5fd1c4;--num:#5fd1c4;--hl:#ff9a6b}
+.ev.p{color:var(--kw);border-color:color-mix(in srgb,var(--kw) 45%,transparent)}
+.mono{font-family:var(--mono)}
+h3 .when{font-family:var(--mono);font-size:11px;font-weight:500;color:var(--muted);margin-left:8px;letter-spacing:0}
+.ioc dd{margin-top:5px}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="in gutter">
+    <span class="mark"><span class="dot"></span><span>swiss<b>net</b></span></span>
+    <span class="sp"></span>
+    <span class="tlp">TLP:CLEAR</span>
+    <button class="tbtn" id="themeBtn" aria-label="Toggle light and dark theme" title="Toggle theme"></button>
+  </div>
+</header>
+
+<main class="gutter">
+
+  <div class="load">
+    <p class="eyebrow">DDoS bot &middot; Malware analysis</p>
+    <h1>swissnet</h1>
+    <p class="lede">A Linux DDoS bot that finds its control server over DNS-over-TLS, guards its config with a non-standard cipher, and carries a remote shell behind its flood commands.</p>
+    <p class="byline"><a rel="me" href="https://infosec.exchange/@its_pickle_rickk">@its_pickle_rickk</a> &middot; Phoenix A honeypot project &middot; captured 2026-11-17 &middot; published 2026-12-05</p>
+    <div class="abstract prose">
+      <p>swissnet is a custom Linux DDoS bot that I could find no public write-up of. It keeps two pieces that
+      descend from Mirai, a scanner and a routine that kills rival bots, and replaces everything else: the
+      control protocol, the way it hides its configuration, the way it looks up its server, and its whole set
+      of flood attacks.</p>
+      <p>Neither MalwareBazaar nor VirusTotal knew the file when it reached my honeypot. I analysed it without
+      ever running it, and broke its config encryption by borrowing the sample&rsquo;s own cipher code.</p>
+    </div>
+    <div class="facts">
+      <span class="fact"><span class="s">4/72</span> VT on 2026-11-29</span>
+      <span class="fact">C2 lookup over <b>DNS-over-TLS</b></span>
+      <span class="fact">non-standard ChaCha20-Poly1305</span>
+      <span class="fact"><b>8</b> flood commands + remote shell</span>
+      <span class="fact">YARA + Suricata</span>
+    </div>
+  </div>
+
+  <hr class="rule" style="margin-top:38px">
+
+  <!-- CAPTURE -->
+  <section>
+    <span class="kick">00 &middot; Capture</span>
+    <h2>How it arrived</h2>
+    <div class="prose">
+      <p>On 2026-11-17 a host at <code class="inl">77.239.124.252</code> used my honeypot&rsquo;s exposed Docker
+      API to start a container, break out onto the host filesystem, and fetch a build for the machine&rsquo;s
+      architecture from a loader at <code class="inl">77.239.124.124:8085</code>. The builds are named by
+      architecture: <code class="inl">x86sr</code>, <code class="inl">a64sr</code>.
+      <span class="ev s">sensor</span></p>
+      <p>MalwareBazaar had no entry for either build when I looked minutes later, and I was its first submitter.
+      VirusTotal first saw the files minutes after that. Since then: 4 of 72 engines flag the x86-64 build
+      (2026-11-29) and 19 of 72 the aarch64 build (2026-12-01), both under generic Mirai labels.</p>
+    </div>
+    <div class="call ok">
+      <p class="h">How to read this report</p>
+      <p><span class="ev s">sensor</span> means seen on the honeypot. <span class="ev c">code</span> means read
+      from the binary by static analysis; the sample was never executed, so that is the basis for almost
+      everything here. <span class="ev p">probe</span> marks the few details learned from a brief connection to
+      the control server from a disposable host.</p>
+    </div>
+  </section>
+
+  <!-- LINEAGE -->
+  <section>
+    <span class="kick">01 &middot; Lineage</span>
+    <h2>A Mirai descendant, mostly rewritten</h2>
+    <div class="prose">
+      <p>I compared the decompiled routines one by one against Mirai&rsquo;s leaked source. Two pieces are
+      recognisably inherited. The rest is new. <span class="ev c">code</span></p>
+    </div>
+    <div class="tw">
+      <table>
+        <thead><tr><th>Part</th><th>Mirai</th><th>swissnet</th></tr></thead>
+        <tbody>
+          <tr><td class="m">Scanner</td><td>Raw SYN scanner, random targets, exclusion list</td><td><strong>Kept</strong> in structure, but dormant: it runs only when the operator starts it</td></tr>
+          <tr><td class="m">Rival killer</td><td>Walks <code class="inl">/proc</code> and kills competitors</td><td><strong>Kept</strong> as a technique, in simpler form</td></tr>
+          <tr><td class="m">Floods</td><td>Ten simple methods</td><td>Replaced: five packet floods and three browser-like HTTP floods</td></tr>
+          <tr><td class="m">Control protocol</td><td>Plaintext</td><td>Replaced: every message encrypted and authenticated</td></tr>
+          <tr><td class="m">Config</td><td>XOR-encoded string table</td><td>Replaced: encrypted with a modified ChaCha20-Poly1305</td></tr>
+          <tr><td class="m">Server lookup</td><td>Ordinary DNS</td><td>Replaced: DNS-over-TLS only</td></tr>
+          <tr><td class="m">Single-instance lock</td><td>Binds a local port</td><td>Replaced: a lock on a file named <code class="inl">.wdt</code></td></tr>
+          <tr><td class="m">Spreading</td><td>Scans and brute-forces by itself</td><td>Removed: no credential list, delivered by a loader</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- HIDING THE C2 -->
+  <section>
+    <span class="kick">02 &middot; Hiding the C2</span>
+    <h2>Two layers between a defender and the server name</h2>
+    <h3>It only asks over encrypted DNS</h3>
+    <ul class="list">
+      <li>The bot never sends an ordinary DNS query for its server. It opens TLS on port 853 (DNS-over-TLS) to a rotation of public resolvers and asks there. <span class="ev c">code</span></li>
+      <li>It does not check the resolver&rsquo;s certificate, and has no fallback to ordinary DNS. It wants the encryption, so that nobody watching the network can read the name.</li>
+      <li>Three of its four resolvers are the well-known ones: <code class="inl">9.9.9.9</code>, <code class="inl">1.1.1.1</code>, <code class="inl">8.8.8.8</code>. The fourth is <code class="inl">4.4.8.8</code>, which I cannot identify as a public resolver. It reads like a transposition of Google&rsquo;s <code class="inl">8.8.4.4</code>, which is nowhere in the binary. If it is a typo, it is a useful one: nothing ordinary connects to that address on port 853.</li>
+    </ul>
+    <h3>The name is encrypted inside the binary</h3>
+    <ul class="list">
+      <li>The server name is stored encrypted, and the live channel uses the same scheme: ChaCha20-Poly1305 with one deliberate deviation from the standard, which is enough to make every stock implementation fail on it. The README gives the detail.</li>
+      <li>Each message on the wire is a two-byte length, a 12-byte nonce, the ciphertext and a 16-byte authentication tag. The link runs on TCP port 443 but is not TLS. <span class="ev c">code</span></li>
+      <li>I describe where the key sits and what it does. I do not publish its value.</li>
+    </ul>
+  </section>
+
+  <!-- THE REUSABLE IDEA -->
+  <section>
+    <span class="kick">03 &middot; Method</span>
+    <h2>The reusable idea: let the sample decrypt itself</h2>
+    <div class="prose">
+      <p>A modified cipher is a nuisance to re-implement correctly. I did not try. I loaded the sample&rsquo;s
+      own cipher functions into a CPU emulator (<a href="https://www.unicorn-engine.org/">Unicorn Engine</a>),
+      handed them the key and the encrypted config, and read the plaintext back out. The authentication tag
+      verified on the first attempt, which confirmed the whole scheme at once.</p>
+      <p>That is the part worth taking away. For any malware whose crypto routines are self-contained, you do
+      not need to port or out-think the algorithm. You can use the binary&rsquo;s own implementation as an
+      oracle. Nothing is detonated, nothing touches the network, and the sample does nothing except arithmetic
+      in a sandbox. The same approach later worked on an unrelated family.</p>
+    </div>
+  </section>
+
+  <!-- COMMANDS -->
+  <section>
+    <span class="kick">04 &middot; Capabilities</span>
+    <h2>Eight floods, and a shell</h2>
+    <div class="tw">
+      <table>
+        <thead><tr><th>Opcode</th><th>What it does</th></tr></thead>
+        <tbody>
+          <tr><td class="m">0x01 &middot; 0x03 &middot; 0x04</td><td>Housekeeping: status, stop all attacks, reset</td></tr>
+          <tr><td class="m">0x10 &ndash; 0x14</td><td>Five packet floods built on raw sockets, with spoofed source addresses</td></tr>
+          <tr><td class="m">0x15 &ndash; 0x17</td><td>Three HTTP and HTTPS floods that imitate a browser</td></tr>
+          <tr><td class="m">0x18</td><td>Single-target flood, and the otherwise dormant scanner</td></tr>
+          <tr><td class="m">0x19</td><td><strong>Run a shell command and stream the output back</strong></td></tr>
+          <tr><td class="m">0x1a</td><td>Fetch a file or update itself</td></tr>
+          <tr><td class="m">0x1d &middot; 0x1e</td><td>Custom-payload flood with loader seeding; scanner control</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="prose">
+      <p>That is the complete set the bot accepts. <span class="ev c">code</span></p>
+      <p><strong>The shell is the notable one.</strong> A flooder that also gives its operator a general remote
+      shell is an access tool as well as a DDoS bot, and should be treated as one when found.</p>
+      <p><strong>The &ldquo;bypass&rdquo; is realism, not challenge-solving.</strong> The HTTP floods send a
+      convincing Chrome profile: consistent client-hint and <code class="inl">Sec-Fetch</code> headers, a pool
+      of about nine user agents, a real TLS handshake and an HTTP/2 preface. There is no JavaScript engine and
+      no CAPTCHA solver. It gets past naive filters by looking like a browser, not by passing an interactive
+      check. Worth being exact about, because bots like this are routinely over-described.</p>
+    </div>
+  </section>
+
+  <!-- ON THE HOST -->
+  <section>
+    <span class="kick">05 &middot; On the host</span>
+    <h2>Lives in memory, leaves little behind</h2>
+    <ul class="list">
+      <li><strong>No persistence.</strong> No init script, no cron entry, no copy of itself. It survives a reboot only by being delivered again, so a disk sweep after a reboot finds almost nothing. <span class="ev c">code</span></li>
+      <li><strong>A lock file named <code class="inl">.wdt</code>.</strong> It takes a file lock so only one copy runs, trying <code class="inl">/dev/</code>, <code class="inl">/var/tmp/</code>, <code class="inl">/data/local/tmp/</code> and <code class="inl">/mnt/mtd/</code>. The name suggests a watchdog; it is not one. I misread it that way at first.</li>
+      <li><strong>A process named <code class="inl">[net-worker]</code>,</strong> dressed up as a kernel thread. It also marks itself as the last process to be killed when memory runs short, and raises a set of kernel network limits to suit flooding.</li>
+    </ul>
+  </section>
+
+  <!-- DETECTION -->
+  <section>
+    <span class="kick">06 &middot; Detection</span>
+    <h2>What to look for</h2>
+    <div class="prose">
+      <p>None of these needs a sample, and none is cleared by a reboot.</p>
+    </div>
+    <ul class="list">
+      <li><strong>A server making DNS-over-TLS connections</strong> on port 853, especially to all four resolvers in turn, and above all to <code class="inl">4.4.8.8</code>. Servers rarely speak DoT.</li>
+      <li><strong>Traffic on TCP 443 that is not TLS.</strong> The first byte the bot sends is <code class="inl">0x00</code>, where a TLS handshake would start with <code class="inl">0x16</code>.</li>
+      <li><strong>A process named <code class="inl">[net-worker]</code> that has an executable and open sockets.</strong> Real kernel threads have neither.</li>
+    </ul>
+    <div class="tw">
+      <table>
+        <thead><tr><th>File</th><th>What it covers</th><th>Tested</th></tr></thead>
+        <tbody>
+          <tr><td class="m"><a href="detection/swissnet.yar">swissnet.yar</a></td><td>The binary, by its lock-file paths and process name</td><td>Compiles cleanly; matches both builds; matched nothing else in my store of other captured malware</td></tr>
+          <tr><td class="m"><a href="detection/swissnet.rules">swissnet.rules</a></td><td>The C2 name and address, DoT to <code class="inl">4.4.8.8</code>, and a hunt rule for the C2 message shape on port 443</td><td>Loads in Suricata 7.0.3. The hunt rule was tested with hand-built packets. None has been seen to fire on real swissnet traffic</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">One thing that is <em>not</em> a network signal, though an earlier draft of mine called it one: the
+    DNS query inside the encrypted session uses a fixed transaction ID, <code class="inl">0x1234</code>. Only the
+    resolver, or a proxy that intercepts TLS, can see it.</p>
+  </section>
+
+  <!-- IOCs -->
+  <section>
+    <span class="kick">07 &middot; Indicators</span>
+    <h2>Indicators of compromise</h2>
+    <dl class="ioc">
+      <dt>Samples (SHA-256)</dt>
+      <dd><span class="hash"><span id="h1">266fe91a1f1747cd65b57c603f43c3f641ca9cfed2cca342d0569334f1418bf3</span> <button class="cp" data-copy="h1">copy</button></span></dd>
+      <dd class="sub">x86-64 build, delivered as <code class="inl">x86sr</code></dd>
+      <dd><span class="hash"><span id="h2">637dc9b1d0792ccfcedb9f8e7d0aa594f463c918af4b73bfc1d25463a85f6bdc</span> <button class="cp" data-copy="h2">copy</button></span></dd>
+      <dd class="sub">aarch64 build, delivered as <code class="inl">a64sr</code>. Both are on MalwareBazaar.</dd>
+      <dt>Control server</dt>
+      <dd>swissnet711911[.]top &rarr; 195.178.110[.]90, TCP 443 (raw, not TLS)</dd>
+      <dd class="sub">Domain last seen resolving 2026-11-24. Host still up on 2026-12-05 according to third-party scan data. I have not contacted it since November.</dd>
+      <dt>Delivery</dt>
+      <dd>77.239.124[.]252 &middot; exposed Docker API on port 2375</dd>
+      <dd>77.239.124[.]124:8085 &middot; loader, paths /x86sr and /a64sr (retired by 2026-11-24)</dd>
+      <dt>DNS-over-TLS</dt>
+      <dd>port 853 to 9.9.9.9 &middot; 1.1.1.1 &middot; 8.8.8.8 &middot; 4.4.8.8</dd>
+      <dt>Host</dt>
+      <dd>process <code class="inl">[net-worker]</code> &middot; lock file <code class="inl">.wdt</code> in /dev, /var/tmp, /data/local/tmp or /mnt/mtd &middot; <code class="inl">oom_score_adj</code> of -1000</dd>
+    </dl>
+    <p class="note">When I checked on 2026-12-05, none of the control or loader addresses appeared on ThreatFox or
+    URLhaus.</p>
+  </section>
+
+  <!-- METHOD -->
+  <section>
+    <span class="kick">08 &middot; Method and limits</span>
+    <h2>What I did, and what I do not know</h2>
+    <ul class="list">
+      <li><strong>Static analysis only.</strong> The sample was never executed. Everything about its behaviour is read from the decompiled x86-64 build.</li>
+      <li><strong>One exception.</strong> The server&rsquo;s registration reply and its keepalive were seen during a brief connection to the control server from a disposable host, which I do not describe further.</li>
+      <li><strong>The Mirai comparison</strong> was done by hand against the leaked source. It is a judgement, not a similarity score.</li>
+    </ul>
+    <ul class="list">
+      <li>I have no capture of the bot&rsquo;s own traffic, so no TLS fingerprint for its DoT client, and the network rules are untested against the real thing.</li>
+      <li>The five packet floods were confirmed as five distinct senders but not labelled one by one.</li>
+      <li>The aarch64 build was matched by shared markers, not decompiled separately.</li>
+      <li>&ldquo;swissnet&rdquo; is a label taken from its server name. It is not a vendor family name and not an attribution. I name no author.</li>
+    </ul>
+  </section>
+
+  <footer>
+    <p class="mono">swissnet &middot; Linux DDoS bot &middot; TLP:CLEAR</p>
+    <p>Captured on my own sensor. Description and detection only; no malware binaries are distributed in this
+    repository. Full writeup in
+    <a href="https://github.com/its-pickle-rickk/Swissnet">README.md</a>.</p>
+    <p><a href="https://github.com/its-pickle-rickk/Swissnet">GitHub</a> &middot;
+    <a href="https://its-pickle-rickk.github.io/td-agent/">td-agent</a> &middot;
+    <a href="https://its-pickle-rickk.github.io/S1n/">s1n-1.5</a> &middot;
+    <a rel="me" href="https://infosec.exchange/@its_pickle_rickk">Mastodon</a> &middot;
+    MIT License</p>
+  </footer>
+
+</main>
+
+<script>
+(function(){
+  var sun='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"/></svg>';
+  var moon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
+  var btn=document.getElementById('themeBtn');
+  function cur(){var a=document.documentElement.getAttribute('data-theme');if(a)return a;
+    return (window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';}
+  function paint(){btn.innerHTML=cur()==='dark'?sun:moon;}
+  try{var s=localStorage.getItem('swissnet-theme');if(s)document.documentElement.setAttribute('data-theme',s);}catch(e){}
+  paint();
+  btn.addEventListener('click',function(){
+    var next=cur()==='dark'?'light':'dark';
+    document.documentElement.setAttribute('data-theme',next);
+    try{localStorage.setItem('swissnet-theme',next);}catch(e){}
+    paint();
+  });
+  document.querySelectorAll('.cp').forEach(function(b){
+    b.addEventListener('click',function(){
+      var el=document.getElementById(b.getAttribute('data-copy'));
+      var txt=el?(el.textContent||'').trim():'';
+      function done(){b.classList.add('done');var o=b.textContent;b.textContent='copied';
+        setTimeout(function(){b.classList.remove('done');b.textContent=o;},1400);}
+      if(navigator.clipboard&&navigator.clipboard.writeText){
+        navigator.clipboard.writeText(txt).then(done,function(){sel(el);});
+      }else{sel(el);}
+      function sel(n){try{var r=document.createRange();r.selectNodeContents(n);
+        var s=window.getSelection();s.removeAllRanges();s.addRange(r);}catch(e){}}
+    });
+  });
+})();
+</script>
+</body>
+</html>
