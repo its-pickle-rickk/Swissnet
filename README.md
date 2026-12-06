@@ -1,7 +1,7 @@
 # swissnet — a Linux DDoS bot that hides its C2 behind DNS-over-TLS and carries a remote shell
 
 *[@its_pickle_rickk](https://infosec.exchange/@its_pickle_rickk) · Phoenix A honeypot project · captured
-2026-11-17 · published 2026-12-05 · revision 2 (2026-12-05), see [Revision history](#revision-history)*
+2026-11-17 · published 2026-12-05 · revision 3 (2026-12-05), see [Revision history](#revision-history)*
 
 *A malware field note. A Linux DDoS bot that resolves its C2 over DNS-over-TLS, hides that C2 behind a
 non-standard ChaCha20-Poly1305 config, and carries a `/bin/sh` remote-shell command behind the flood
@@ -75,12 +75,17 @@ rotation of public resolvers and asks them to resolve the (decrypted) C2 domain:
   `t13i0306h1_55b375c5d22e_9d121e259885`. I did not identify which TLS implementation it is. *(lab)*
 - **No cleartext fallback and no hardcoded address.** When DoT failed in the lab, the bot never resolved its
   C2 and never made a connection to port 443 at all. Blocking outbound DoT from servers disarms it. *(lab)*
-- **A correction on certificates.** From the code I had concluded that the bot does not validate the
-  resolver's certificate, and an earlier draft said so. The lab says otherwise: my stand-in resolver
-  presented a self-signed certificate, and the bot reset the connection straight after receiving it, on
-  every attempt and for all four addresses. So it rejects at least a self-signed certificate. I have not
-  established how it decides (a trust list or pinning), and I cannot rule out that it objected to something
-  else in my stand-in's handshake. Either way, do not assume it can be intercepted. *(lab)*
+- **It offers more than it can do.** Its ClientHello lists three cipher suites, but the binary appears to
+  contain only one of them: I find the ChaCha20 and x25519 constants and no trace of AES. When my stand-in
+  resolver chose AES-256-GCM, the bot reset the connection straight after the server's reply, every time.
+  *(lab, code)*
+- **Certificates: open, and I got this wrong once already.** From the code I concluded that the bot does not
+  validate the resolver's certificate: there is no trust list, no embedded certificate and no reference to a
+  system certificate store in the binary. Revision 2 of this report then read the lab resets as the bot
+  rejecting my self-signed certificate. That was premature. A client that cannot decrypt the server's reply
+  resets in exactly that way, so the resets are explained by the cipher mismatch above without any
+  certificate check. I have no observation either way yet; a run with the stand-in forced to the bot's own
+  cipher would settle it. Until then, the code reading stands: probably not validated. *(code)*
 - The DNS query itself, which the code shows carrying a fixed transaction ID `0x1234`, was never observed,
   because the bot never got that far. That ID sits inside the encrypted session in any case, so a passive
   network sensor cannot see it. *(code)*
@@ -208,7 +213,8 @@ Rule files are in [`detection/`](detection/).
 on the published capture. The framing hunt rule fired on hand-built packets of the right shape and stayed
 silent on a TLS ClientHello and on a mismatched length, but it has not been seen on real traffic, because
 the bot never reached its C2 in the lab. The C2 domain and address rules are untested for the same reason.
-The JA3 rule was added after the lab run and has not been run yet.
+The JA3 rule fires on both the full lab capture and the published one; it needs JA3 fingerprinting enabled
+in `suricata.yaml`.
 
 ## 10. Confidence & caveats
 
@@ -223,7 +229,8 @@ The JA3 rule was added after the lab run and has not been run yet.
   rival-killing technique (walk `/proc`, kill other copies). Not shared: the flood routines, the C2 protocol,
   the config protection (Mirai's XOR string table is absent), name resolution, the single-instance lock, and
   the process-name handling. That is why I call it a descendant and not a variant.
-- **Not done or not known:** how the bot decides to trust a resolver's certificate; the DNS query and the
+- **Not done or not known:** whether the bot checks the resolver's certificate at all (the code suggests
+  not; not yet observed either way); the DNS query and the
   first C2 message were not observed in the lab; no command was ever sent to the bot, so the floods, the
   shell and the scanner are described from code; the exact method label for each of the five L3/L4 workers
   was not individually decoded; the aarch64 sibling is confirmed by shared markers and by the YARA rule, not
@@ -235,6 +242,9 @@ The JA3 rule was added after the lab run and has not been run yet.
 
 ## Revision history
 
+- **Revision 3 (2026-12-05).** Withdrew revision 2's certificate "correction". The connection reset seen in
+  the lab is explained by the stand-in resolver choosing a cipher the bot cannot perform, not by a
+  certificate check, so the question is open again and the report says so. Recorded that the JA3 rule fires.
 - **Revision 2 (2026-12-05).** Added results from an isolated lab run: the DoT client's TLS fingerprint and
   behaviour, a published capture, host observations, and rule tests against real traffic. **Corrected:**
   revision 1 said the bot does not validate the resolver's certificate; in the lab it rejected a self-signed
