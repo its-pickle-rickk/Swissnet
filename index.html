@@ -20,7 +20,7 @@
 <meta property="og:image:height" content="1260">
 <meta property="og:image:alt" content="Card reading: Honeypot threat intelligence. swissnet. A Linux DDoS bot that hides its C2 in encrypted DNS. DNS-over-TLS, YARA + Suricata, remote shell.">
 <meta property="article:published_time" content="2026-12-05">
-<meta property="article:modified_time" content="2026-12-05">
+<meta property="article:modified_time" content="2026-12-24">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="swissnet: a Linux DDoS bot that hides its C2 in encrypted DNS">
 <meta name="twitter:description" content="Honeypot analysis of swissnet, a Linux DDoS bot that finds its control server over DNS-over-TLS, guards its config with a non-standard cipher and carries a remote shell. With YARA and Suricata rules.">
@@ -204,15 +204,13 @@ h3 .when{font-family:var(--mono);font-size:11px;font-weight:500;color:var(--mute
     <p class="eyebrow">DDoS bot &middot; Malware analysis</p>
     <h1>swissnet</h1>
     <p class="lede">A Linux DDoS bot that finds its control server over DNS-over-TLS, guards its config with a non-standard cipher, and carries a remote shell behind its flood commands.</p>
-    <p class="byline"><a rel="me" href="https://infosec.exchange/@its_pickle_rickk">@its_pickle_rickk</a> &middot; Phoenix A honeypot project &middot; captured 2026-11-17 &middot; published 2026-12-05 &middot; revision 4</p>
+    <p class="byline"><a rel="me" href="https://infosec.exchange/@its_pickle_rickk">@its_pickle_rickk</a> &middot; Phoenix A honeypot project &middot; captured 2026-11-17 &middot; published 2026-12-05 &middot; revision 5 (2026-12-24) &middot; <a href="https://github.com/its-pickle-rickk/Swissnet/blob/main/CHANGELOG.md">changes</a></p>
     <div class="abstract prose">
-      <p>swissnet is a custom Linux DDoS bot that I could find no public write-up of. It keeps two pieces that
-      descend from Mirai, a scanner and a routine that kills rival bots, and replaces everything else: the
-      control protocol, the way it hides its configuration, the way it looks up its server, and its whole set
-      of flood attacks.</p>
-      <p>Neither MalwareBazaar nor VirusTotal knew the file when it reached my honeypot. I analysed it statically,
-      broke its config encryption by borrowing the sample&rsquo;s own cipher code, and then confirmed its
-      start-up behaviour in an isolated lab.</p>
+      <p>swissnet is a Linux DDoS bot. I found no public write-up of the first build. Antivirus engines label
+      it Mirai; I found no Mirai code in it. A second build appeared in December 2026. I compared it
+      with the published analysis of the Ngioweb proxy botnet, and it does not match.</p>
+      <p>I analysed the first build statically, broke its config encryption by borrowing the sample&rsquo;s
+      own cipher code, and then confirmed its start-up behaviour in an isolated lab.</p>
     </div>
     <div class="facts">
       <span class="fact"><span class="s">4/72</span> VT on 2026-11-29</span>
@@ -236,40 +234,37 @@ h3 .when{font-family:var(--mono);font-size:11px;font-weight:500;color:var(--mute
       architecture from a loader at <code class="inl">77.239.124.124:8085</code>. The builds are named by
       architecture: <code class="inl">x86sr</code>, <code class="inl">a64sr</code>.
       <span class="ev s">sensor</span></p>
-      <p>MalwareBazaar had no entry for either build when I looked minutes later, and I was its first submitter.
-      VirusTotal first saw the files minutes after that. Since then: 4 of 72 engines flag the x86-64 build
-      (2026-11-29) and 19 of 72 the aarch64 build (2026-12-01), both under generic Mirai labels.</p>
+      <p>Detection readings on record: 4 of 72 engines flag the x86-64 build (2026-11-29) and 19 of 72 the
+      aarch64 build (2026-12-01), both under generic Mirai labels.</p>
     </div>
     <div class="call ok">
       <p class="h">How to read this report</p>
       <p><span class="ev s">sensor</span> means seen on the honeypot. <span class="ev c">code</span> means read
       from the binary by static analysis. <span class="ev l">lab</span> means observed when I ran the sample
       in an isolated VM with no route to the internet; it was never sent a command.
-      <span class="ev p">probe</span> marks the few details learned from a brief connection to
-      the control server from a disposable host.</p>
+      <span class="ev p">live</span> marks what was learned from a connection to the control server
+      (section 09).</p>
     </div>
   </section>
 
   <!-- LINEAGE -->
   <section>
     <span class="kick">01 &middot; Lineage</span>
-    <h2>A Mirai descendant, mostly rewritten</h2>
+    <h2>No Mirai code found</h2>
     <div class="prose">
-      <p>I compared the decompiled routines one by one against Mirai&rsquo;s leaked source. Two pieces are
-      recognisably inherited. The rest is new. <span class="ev c">code</span></p>
+      <p>Two routines resemble Mirai&rsquo;s in structure, as they resemble many IoT bots&rsquo;: a raw SYN
+      scanner with random targets and an exclusion list, and a routine that walks <code class="inl">/proc</code> and
+      kills other bots. I checked four of Mirai&rsquo;s mechanisms against its published source, not all of
+      it. I have no evidence that any of this bot&rsquo;s code comes from Mirai. <span class="ev c">code</span></p>
     </div>
     <div class="tw">
       <table>
-        <thead><tr><th>Part</th><th>Mirai</th><th>swissnet</th></tr></thead>
+        <thead><tr><th>Mechanism</th><th>Mirai (file in its source)</th><th>swissnet</th></tr></thead>
         <tbody>
-          <tr><td class="m">Scanner</td><td>Raw SYN scanner, random targets, exclusion list</td><td><strong>Kept</strong> in structure, but dormant: it runs only when the operator starts it</td></tr>
-          <tr><td class="m">Rival killer</td><td>Walks <code class="inl">/proc</code> and kills competitors</td><td><strong>Kept</strong> as a technique, in simpler form</td></tr>
-          <tr><td class="m">Floods</td><td>Ten simple methods</td><td>Replaced: five packet floods and three browser-like HTTP floods</td></tr>
-          <tr><td class="m">Control protocol</td><td>Plaintext</td><td>Replaced: every message encrypted and authenticated</td></tr>
-          <tr><td class="m">Config</td><td>XOR-encoded string table</td><td>Replaced: encrypted with a modified ChaCha20-Poly1305</td></tr>
-          <tr><td class="m">Server lookup</td><td>Ordinary DNS</td><td>Replaced: DNS-over-TLS only</td></tr>
-          <tr><td class="m">Single-instance lock</td><td>Binds a local port</td><td>Replaced: a lock on a file named <code class="inl">.wdt</code></td></tr>
-          <tr><td class="m">Spreading</td><td>Scans and brute-forces by itself</td><td>Removed: no credential list, delivered by a loader</td></tr>
+          <tr><td class="m">Single instance</td><td>Binds port 48101 (<code class="inl">bot/main.c</code>)</td><td>A file lock on <code class="inl">/dev/.wdt</code>; that port number is nowhere in the binary</td></tr>
+          <tr><td class="m">Hidden strings</td><td>A fixed four-byte key (<code class="inl">bot/table.c</code>)</td><td>The key is nowhere in the binary; the config is under an authenticated cipher</td></tr>
+          <tr><td class="m">Login list</td><td>About sixty encoded logins (<code class="inl">bot/scanner.c</code>)</td><td>None</td></tr>
+          <tr><td class="m">Random numbers</td><td>Four-word xorshift, shifts 11, 8, 19 (<code class="inl">bot/rand.c</code>)</td><td>The textbook 32-bit xorshift, shifts 13, 17, 5</td></tr>
         </tbody>
       </table>
     </div>
@@ -285,9 +280,9 @@ h3 .when{font-family:var(--mono);font-size:11px;font-weight:500;color:var(--mute
       <li><strong>No fallback.</strong> When DNS-over-TLS failed in the lab, the bot never found its server and never made a connection to it. Blocking outbound DoT from servers disarms it. <span class="ev l">lab</span></li>
       <li><strong>A constant, unusual handshake.</strong> TLS 1.3 only, no server name, and an ALPN value of <code class="inl">http/1.1</code>, which is not what DNS-over-TLS clients send. It gives a stable fingerprint (under <em>Detection</em>). <span class="ev l">lab</span></li>
       <li><strong>It offers more than it can do.</strong> Its handshake lists three cipher suites, but it can only perform one, ChaCha20-Poly1305. When my stand-in resolver chose an AES suite, the bot hung up every time; when it chose ChaCha20-Poly1305, the handshake completed. <span class="ev l">lab</span></li>
-      <li><strong>It does not check the certificate.</strong> With the right cipher it completed the handshake against my self-signed certificate and sent its query. The encryption is there to hide the name, not to authenticate the resolver. I got this wrong in between: an earlier revision read the first run&rsquo;s hang-ups as certificate rejection. The original reading from the code was right. <span class="ev l">lab</span></li>
+      <li><strong>It does not check the certificate.</strong> With the right cipher it completed the handshake against my self-signed certificate and sent its query. The encryption is there to hide the name, not to authenticate the resolver. <span class="ev l">lab</span></li>
       <li><strong>The query, observed.</strong> Inside the session it asks for the server&rsquo;s address with a fixed transaction ID, <code class="inl">0x1234</code>, twice per cycle. A passive sensor cannot see that; a network that intercepts outbound TLS could. <span class="ev l">lab</span></li>
-      <li>Three of its four resolvers are the well-known ones: <code class="inl">9.9.9.9</code>, <code class="inl">1.1.1.1</code>, <code class="inl">8.8.8.8</code>. The fourth is <code class="inl">4.4.8.8</code>, which I cannot identify as a public resolver. It reads like a transposition of Google&rsquo;s <code class="inl">8.8.4.4</code>, which is nowhere in the binary. If it is a typo, it is a useful one: nothing ordinary connects to that address on port 853, and the bot tried it on every cycle. <span class="ev l">lab</span></li>
+      <li>Three of its four resolvers are the well-known ones: <code class="inl">9.9.9.9</code>, <code class="inl">1.1.1.1</code>, <code class="inl">8.8.8.8</code>. The fourth is <code class="inl">4.4.8.8</code>, which I cannot identify as a public resolver. It reads like a transposition of Google&rsquo;s <code class="inl">8.8.4.4</code>, which is nowhere in the binary. It was a typo: the December build has <code class="inl">8.8.4.4</code> in its place. Nothing ordinary connects to <code class="inl">4.4.8.8</code> on port 853, and the first build tried it on every cycle. <span class="ev l">lab</span></li>
     </ul>
     <h3>The name is encrypted inside the binary</h3>
     <ul class="list">
@@ -310,7 +305,7 @@ h3 .when{font-family:var(--mono);font-size:11px;font-weight:500;color:var(--mute
       <p>That is the part worth taking away. For any malware whose crypto routines are self-contained, you do
       not need to port or out-think the algorithm. You can use the binary&rsquo;s own implementation as an
       oracle. Nothing is detonated, nothing touches the network, and the sample does nothing except arithmetic
-      in a sandbox. The same approach later worked on an unrelated family.</p>
+      in a sandbox.</p>
     </div>
   </section>
 
@@ -350,7 +345,7 @@ h3 .when{font-family:var(--mono);font-size:11px;font-weight:500;color:var(--mute
     <h2>Lives in memory, leaves little behind</h2>
     <ul class="list">
       <li><strong>No persistence.</strong> No init script, no cron entry, no copy of itself. It survives a reboot only by being delivered again. A ten-minute lab run as root wrote nothing persistent, and the binary stayed where it was dropped. <span class="ev l">lab</span></li>
-      <li><strong>A lock file named <code class="inl">.wdt</code>.</strong> It takes a file lock so only one copy runs. In the lab that was <code class="inl">/dev/.wdt</code>; the code holds three fallback locations. The name suggests a watchdog; it is not one. I misread it that way at first. <span class="ev l">lab</span></li>
+      <li><strong>A lock file named <code class="inl">.wdt</code>.</strong> It takes a file lock so only one copy runs. In the lab that was <code class="inl">/dev/.wdt</code>; the code holds three fallback locations. The name suggests a watchdog; it is not one. <span class="ev l">lab</span></li>
       <li><strong>A process named <code class="inl">[net-worker]</code>,</strong> dressed up as a kernel thread, with its command line overwritten to match. It marks itself as the last process to be killed when memory runs short, and starts with a pseudo-terminal already open for the remote shell. <span class="ev l">lab</span></li>
     </ul>
   </section>
@@ -363,23 +358,23 @@ h3 .when{font-family:var(--mono);font-size:11px;font-weight:500;color:var(--mute
       <p>None of these needs a sample, and none is cleared by a reboot.</p>
     </div>
     <ul class="list">
-      <li><strong>A server making DNS-over-TLS connections</strong> on port 853, especially to all four resolvers in turn, and above all to <code class="inl">4.4.8.8</code>. Servers rarely speak DoT.</li>
-      <li><strong>The DoT client&rsquo;s fingerprint.</strong> JA3 <code class="inl">2163b8136369ca58fec40c0fd708e6ef</code>, JA4 <code class="inl">t13i0306h1_55b375c5d22e_9d121e259885</code>. Or more simply: a TLS 1.3 handshake to port 853 with no server name and ALPN <code class="inl">http/1.1</code>.</li>
+      <li><strong>A server making DNS-over-TLS connections</strong> on port 853, especially to all four resolvers in turn. Servers rarely speak DoT. The first build also tries <code class="inl">4.4.8.8</code>, which nothing legitimate targets; the December build uses <code class="inl">8.8.4.4</code>.</li>
+      <li><strong>The DoT client&rsquo;s handshake.</strong> Both builds send a TLS 1.3 handshake to port 853 with no server name and ALPN <code class="inl">http/1.1</code>. The first build&rsquo;s JA3 is <code class="inl">2163b8136369ca58fec40c0fd708e6ef</code> and its JA4 <code class="inl">t13i0306h1_55b375c5d22e_9d121e259885</code>; the December build&rsquo;s are in section 08.</li>
       <li><strong>Traffic on TCP 443 that is not TLS.</strong> The first byte the bot sends is <code class="inl">0x00</code>, where a TLS handshake would start with <code class="inl">0x16</code>. An unanswered bot retries about every 70 seconds, each time after a fresh round of DoT.</li>
-      <li><strong>A process named <code class="inl">[net-worker]</code> that has an executable and open sockets.</strong> Real kernel threads have neither.</li>
+      <li><strong>A process named <code class="inl">[net-worker]</code> that has an executable and open sockets.</strong> Real kernel threads have neither. That is the first build; the December build&rsquo;s process is <code class="inl">package_daemon</code>.</li>
     </ul>
     <div class="tw">
       <table>
         <thead><tr><th>File</th><th>What it covers</th><th>Tested</th></tr></thead>
         <tbody>
-          <tr><td class="m"><a href="detection/swissnet.yar">swissnet.yar</a></td><td>The binary, by its lock-file paths and process name</td><td>Compiles cleanly; matches both builds on disk and the running process in memory; matched nothing else in my store of other captured malware</td></tr>
-          <tr><td class="m"><a href="detection/swissnet.rules">swissnet.rules</a></td><td>The DoT client&rsquo;s JA3, DoT to <code class="inl">4.4.8.8</code>, the C2 name and address, and a hunt rule for the C2 message shape on port 443</td><td>Loads in Suricata 7.0.3. The <code class="inl">4.4.8.8</code> rule fired on real lab traffic. So did the JA3 rule, on the lab capture and the published one. The hunt rule missed the real first message in its first version; the revised rule fires on it and stays silent on a TLS handshake</td></tr>
+          <tr><td class="m"><a href="detection/swissnet.yar">swissnet.yar</a></td><td>The binary, by its lock-file paths and process name</td><td>Compiles cleanly; matches both first-build files (x86-64 and aarch64) on disk and the running process in memory; matched nothing else in my store of other captured malware. It does not match the December build</td></tr>
+          <tr><td class="m"><a href="detection/swissnet.rules">swissnet.rules</a></td><td>The DoT client&rsquo;s JA3, DoT to <code class="inl">4.4.8.8</code>, the C2 name and address, and a hunt rule for the C2 message shape on port 443</td><td>Loads in Suricata 7.0.3. The <code class="inl">4.4.8.8</code> rule fired on real lab traffic. So did the JA3 rule, on the lab capture and the published one. The hunt rule fires on the real first message and stays silent on a TLS handshake. The JA3 rule does not match the December build; I could not test the hunt rule against it</td></tr>
           <tr><td class="m"><a href="detection/swissnet_dot_clienthello.pcap">swissnet_dot_clienthello.pcap</a></td><td>One DoT connection attempt from the lab, sanitized</td><td>Reproduces the JA3 and JA4; the <code class="inl">4.4.8.8</code> rule fires on it (replay with checksum validation off)</td></tr>
-          <tr><td class="m"><a href="detection/swissnet_c2_first_message.pcap">swissnet_c2_first_message.pcap</a></td><td>The bot&rsquo;s first message to a stand-in server on port 443, and its close 70 seconds later, sanitized</td><td>The revised hunt rule fires on it (replay with checksum validation off)</td></tr>
+          <tr><td class="m"><a href="detection/swissnet_c2_first_message.pcap">swissnet_c2_first_message.pcap</a></td><td>The bot&rsquo;s first message to a stand-in server on port 443, and its close 70 seconds later, sanitized</td><td>The hunt rule fires on it (replay with checksum validation off)</td></tr>
         </tbody>
       </table>
     </div>
-    <p class="note">One thing that is <em>not</em> a network signal, though an earlier draft of mine called it one: the
+    <p class="note">One thing that is <em>not</em> a network signal: the
     DNS query inside the encrypted session uses a fixed transaction ID, <code class="inl">0x1234</code>. Only the
     resolver, or a proxy that intercepts TLS, can see it. I confirmed it in the lab from the resolver&rsquo;s side.</p>
   </section>
@@ -393,13 +388,13 @@ h3 .when{font-family:var(--mono);font-size:11px;font-weight:500;color:var(--mute
       <dd><span class="hash"><span id="h1">266fe91a1f1747cd65b57c603f43c3f641ca9cfed2cca342d0569334f1418bf3</span> <button class="cp" data-copy="h1">copy</button></span></dd>
       <dd class="sub">x86-64 build, delivered as <code class="inl">x86sr</code></dd>
       <dd><span class="hash"><span id="h2">637dc9b1d0792ccfcedb9f8e7d0aa594f463c918af4b73bfc1d25463a85f6bdc</span> <button class="cp" data-copy="h2">copy</button></span></dd>
-      <dd class="sub">aarch64 build, delivered as <code class="inl">a64sr</code>. Both are on MalwareBazaar.</dd>
+      <dd class="sub">aarch64 build, delivered as <code class="inl">a64sr</code>.</dd>
       <dt>Control server</dt>
       <dd>swissnet711911[.]top &rarr; 195.178.110[.]90, TCP 443 (raw, not TLS)</dd>
-      <dd class="sub">Domain last seen resolving 2026-11-24. Host still up on 2026-12-05 according to third-party scan data. I have not contacted it since November.</dd>
+      <dd class="sub">The domain still resolved to this address on 2026-12-23, and third-party scan data last showed the host up on 2026-12-04. I have not checked whether the control port answers since November.</dd>
       <dt>Delivery</dt>
       <dd>77.239.124[.]252 &middot; exposed Docker API on port 2375</dd>
-      <dd>77.239.124[.]124:8085 &middot; loader, paths /x86sr and /a64sr (retired by 2026-11-24)</dd>
+      <dd>77.239.124[.]124:8085 &middot; loader, paths /x86sr and /a64sr (those paths retired by 2026-11-24; the address stayed in use, section 08)</dd>
       <dt>DNS-over-TLS</dt>
       <dd>port 853 to 9.9.9.9 &middot; 1.1.1.1 &middot; 8.8.8.8 &middot; 4.4.8.8, in that order, about once a second while unanswered</dd>
       <dd>JA3 2163b8136369ca58fec40c0fd708e6ef &middot; JA4 t13i0306h1_55b375c5d22e_9d121e259885</dd>
@@ -411,31 +406,91 @@ h3 .when{font-family:var(--mono);font-size:11px;font-weight:500;color:var(--mute
     URLhaus.</p>
   </section>
 
+  <!-- DECEMBER -->
+  <section>
+    <span class="kick">08 &middot; December 2026</span>
+    <h2>A second build</h2>
+    <div class="prose">
+      <p>A second build reached my honeypots on 8, 9 and 13 December 2026, in a few dozen Telnet sessions
+      from <code class="inl">77.239.124[.]124</code>, the first build&rsquo;s loader address. It came as two 32-bit ARM
+      variants, one of them with a RandomX miner, and both were rebuilt the same day (9 December). Before
+      downloading, the delivery checks for a file named <code class="inl">.ol.log</code> in <code class="inl">/tmp</code>,
+      <code class="inl">/dev</code>, <code class="inl">/</code>, <code class="inl">/mnt/mtd</code>, <code class="inl">/mnt/mtdblock</code> and <code class="inl">/mnt</code>.
+      <span class="ev s">sensor</span></p>
+      <p>It is the same program moved on. It keeps the non-standard ChaCha20-Poly1305, the <code class="inl">.wdt</code>
+      lock, the <code class="inl">oom_score_adj</code> setting and DNS-over-TLS on port 853 with the transaction ID
+      <code class="inl">0x1234</code>. <span class="ev c">code</span></p>
+    </div>
+    <div class="tw">
+      <table>
+        <thead><tr><th>What changes</th><th>First build</th><th>December build</th></tr></thead>
+        <tbody>
+          <tr><td class="m">C2 name</td><td>swissnet711911[.]top</td><td>ordercatgo[.]duckdns[.]org</td></tr>
+          <tr><td class="m">Process name</td><td><code class="inl">[net-worker]</code></td><td><code class="inl">package_daemon</code>; the miner variant also carries <code class="inl">[kworker/u4:9]</code></td></tr>
+          <tr><td class="m">Resolvers</td><td>9.9.9.9, 1.1.1.1, 8.8.8.8, 4.4.8.8</td><td>8.8.8.8, 8.8.4.4, 9.9.9.9, 1.1.1.1 <span class="ev l">lab</span></td></tr>
+          <tr><td class="m">DoT client</td><td>Three cipher suites; JA3 2163b813&hellip;</td><td>Fifteen cipher suites; JA3 <code class="inl">c41aae43cb1ed5aa0f8d13004632e3fc</code>, JA4 <code class="inl">t13i1514h1_8daaf6152771_598b4460cd97</code> <span class="ev l">lab</span></td></tr>
+          <tr><td class="m">Telltale strings</td><td>Readable in the file</td><td>Inside the encrypted configuration</td></tr>
+          <tr><td class="m">Command 0x19</td><td>Remote shell</td><td>Absent from one variant; in the miner variant it starts a network relay</td></tr>
+          <tr><td class="m">Mining</td><td>None</td><td>The miner variant takes its pool and wallet from the C2</td></tr>
+          <tr><td class="m">Persistence</td><td>None <span class="ev l">lab</span></td><td><code class="inl">/etc/rc.local</code>, and a copy of itself in <code class="inl">/tmp</code>, <code class="inl">/var/tmp</code>, <code class="inl">/dev/shm</code> or <code class="inl">/data/local/tmp</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="prose">
+      <p>I compared the December build with the published analysis of Ngioweb, a documented proxy-botnet
+      family (Netlab 360,
+      &ldquo;An Analysis of Linux.Ngioweb Botnet&rdquo;, June 2019) and it does not match. Ngioweb encrypts
+      its traffic with AES behind a 16-byte header carrying a fixed marker, finds its servers through a
+      domain-generation algorithm over ordinary DNS, and exists to relay other people&rsquo;s traffic. This
+      build has no such header or key, one fixed C2 name resolved over DNS-over-TLS, and ChaCha20-Poly1305
+      for its traffic. I did not compare it with later Ngioweb variants. <span class="ev c">code</span></p>
+      <p><strong>Its control name</strong> is ordercatgo[.]duckdns[.]org, TCP 443. It was re-pointed to a new
+      address between 15 and 22 December 2026, in a hosting provider&rsquo;s range (announced by AS19318)
+      registered in early December; there is no third-party scan data for that address. I publish the name
+      and not the addresses it has pointed to: I know them only as answers to that name, and a dynamic-DNS
+      name can be pointed at anyone&rsquo;s machine. As of 23 December 2026 the name still resolved to the
+      new address. I have not checked whether a control server answers at that address, and I have seen no
+      deliveries of this build since 13 December.</p>
+    </div>
+  </section>
+
+  <!-- CONTROL SERVER AND A CLIENT -->
+  <section>
+    <span class="kick">09 &middot; The control server</span>
+    <h2>What it did with a client that was not a bot</h2>
+    <div class="prose">
+      <p>In mid-November the first build&rsquo;s control server accepted my client and kept a session. The
+      client sent no attack traffic. Within about a day the server began refusing it at registration, and it
+      refused a second, fresh client the same way. <span class="ev p">live</span> I did not determine why:
+      the operator may have been screening clients, or the server&rsquo;s key or build may have changed.</p>
+      <p>The December build&rsquo;s own code, from start-up to registration, contains no check for a
+      debugger, a virtual machine or a honeypot. <span class="ev c">code</span></p>
+    </div>
+  </section>
+
   <!-- METHOD -->
   <section>
-    <span class="kick">08 &middot; Method and limits</span>
+    <span class="kick">10 &middot; Method and limits</span>
     <h2>What I did, and what I do not know</h2>
     <ul class="list">
       <li><strong>Static analysis</strong> of the decompiled x86-64 build is the basis for most of this report.</li>
       <li><strong>Two lab runs.</strong> The x86-64 build ran as root in an isolated VM with no route to the internet, against a stand-in resolver and a stand-in server that accepted its connection and said nothing. It was never sent a command, so the floods, the shell and the scanner are described from code.</li>
-      <li><strong>One live observation.</strong> The server&rsquo;s registration reply and its keepalive were seen during a brief connection to the control server from a disposable host, which I do not describe further.</li>
-      <li><strong>The Mirai comparison</strong> was done by hand against the leaked source. It is a judgement, not a similarity score.</li>
+      <li><strong>One live observation.</strong> The server&rsquo;s registration reply and its keepalive were seen during a connection to the control server (section 09). <span class="ev p">live</span></li>
+      <li><strong>The Mirai check</strong> covers four mechanisms, each against the named file of Mirai&rsquo;s published source.</li>
+      <li><strong>The December build</strong> was analysed statically and run once in the lab, where it reached its resolvers and no further.</li>
     </ul>
     <ul class="list">
       <li>The server&rsquo;s side of the exchange was not reproduced in the lab.</li>
       <li>I do not know which TLS implementation the bot uses.</li>
       <li>The five packet floods were confirmed as five distinct senders but not labelled one by one.</li>
       <li>The aarch64 build was matched by shared markers, not decompiled separately.</li>
-      <li><strong>Revision 2</strong> added the lab results. <strong>Revision 3</strong> withdrew a claim revision 2 made too quickly, that the bot rejects a self-signed certificate. <strong>Revision 4</strong> settled it with a second run: given a cipher it can perform, the bot accepts a self-signed certificate. It also added the observed query and first message.</li>
-      <li>&ldquo;swissnet&rdquo; is a label taken from its server name. It is not a vendor family name and not an attribution. I name no author.</li>
+      <li>&ldquo;swissnet&rdquo; is my label, from the first build&rsquo;s server name.</li>
     </ul>
   </section>
 
   <footer>
     <p class="mono">swissnet &middot; Linux DDoS bot &middot; TLP:CLEAR</p>
-    <p>Captured on my own sensor. Description and detection only; no malware binaries are distributed in this
-    repository. Full writeup in
-    <a href="https://github.com/its-pickle-rickk/Swissnet">README.md</a>.</p>
+    <p>Full writeup in <a href="https://github.com/its-pickle-rickk/Swissnet">README.md</a>.</p>
     <p><a href="https://github.com/its-pickle-rickk/Swissnet">GitHub</a> &middot;
     <a href="https://its-pickle-rickk.github.io/td-agent/">td-agent</a> &middot;
     <a href="https://its-pickle-rickk.github.io/S1n/">s1n-1.5</a> &middot;

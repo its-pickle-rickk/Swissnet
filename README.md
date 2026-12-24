@@ -1,21 +1,20 @@
 # swissnet — a Linux DDoS bot that hides its C2 behind DNS-over-TLS and carries a remote shell
 
 *[@its_pickle_rickk](https://infosec.exchange/@its_pickle_rickk) · Phoenix A honeypot project · captured
-2026-11-17 · published 2026-12-05 · revision 4 (2026-12-05), see [Revision history](#revision-history)*
+2026-11-17 · published 2026-12-05 · revision 5 (2026-12-24), see [CHANGELOG.md](CHANGELOG.md)*
 
 *A malware field note. A Linux DDoS bot that resolves its C2 over DNS-over-TLS, hides that C2 behind a
 non-standard ChaCha20-Poly1305 config, and carries a `/bin/sh` remote-shell command behind the flood
-commands. Neither VirusTotal nor MalwareBazaar knew the file when it reached my honeypot. I reverse-engineered
-it statically, then confirmed its start-up behaviour in an isolated lab.*
+commands. I reverse-engineered it statically, then confirmed its start-up behaviour in an isolated lab.*
 
 ---
 
 ## TL;DR
 
-**swissnet** is a custom Linux DDoS bot that I could find no public write-up of. It keeps two pieces that
-descend from Mirai, a SYN scanner and a routine that kills rival bots, and replaces everything else: the C2
-protocol, the config protection, the name resolution and the whole flood capability. It is not a stock Mirai
-reskin and not a pure L7 tool. Three things make it worth writing up:
+**swissnet** is a Linux DDoS bot. I found no public write-up of the first build. Antivirus engines label it
+Mirai; I found no Mirai code in it (section 10). A second build appeared in December 2026 (section 11). I
+compared it with the published analysis of the Ngioweb proxy botnet, and it does not match. Three things
+make the first build worth writing up:
 
 1. **It resolves its C2 entirely over DNS-over-TLS (DoT).** The C2 domain never appears in a cleartext DNS
    query — the bot talks TLS on `:853` to a rotating set of public resolvers, with **no certificate validation** and **no cleartext fallback**. Passive DNS and most network monitoring never see the name.
@@ -28,17 +27,16 @@ reskin and not a pure L7 tool. Three things make it worth writing up:
    and channel, and the browser-like L7 traffic, that is more engineering than a flooder needs. It is an
    access tool as well as a DDoS bot.
 
-**Detection.** Caught through an exposed-Docker (`:2375`) decoy on 2026-11-17. MalwareBazaar had no entry for
-either build when I looked it up minutes after capture, and I was its first submitter; VirusTotal first saw
-the files minutes after that. The readings I have on record since: **4 of 72** engines for the x86-64 build
+**Detection.** Caught through an exposed-Docker (`:2375`) decoy on 2026-11-17. The readings I have on record: **4 of 72** engines for the x86-64 build
 (2026-11-29) and **19 of 72** for the aarch64 build (2026-12-01), both under generic Mirai/DDoS labels.
 
 **Method.** Mostly static analysis. I also ran the x86-64 build in an isolated lab VM with no route to the
 internet, in two runs, to watch its start-up, name resolution and first contact with a stand-in server; it
 was never sent a command. A few
-details of the live protocol (the server's registration reply and its keepalive) come from a brief connection
-to the C2 from a disposable host, which I do not describe further here. Claims below are marked *(lab)* where
-observed in that run and *(code)* where read from the binary.
+details of the live protocol (the server's registration reply and its keepalive) come from a connection to
+the C2 (section 12). Claims below are marked *(lab)* where observed in a lab run, *(code)* where
+read from the binary, *(sensor)* where recorded by my honeypots and *(public)* where taken from public
+records.
 
 ---
 
@@ -49,8 +47,7 @@ observed in that run and *(code)* where read from the binary.
 - Strings are in the clear (not packed) — which is how the protocol and persistence fell out quickly once
   the config crypto was solved.
 - No embedded credential or exploit table and no auto-run scanner → **loader-delivered, not a self-spreading
-  worm**. The scanner it inherits from Mirai is **operator-gated** (only launched by a flood opcode), not
-  fired on startup.
+  worm**. The scanner is **operator-gated** (only launched by a flood opcode), not fired on startup.
 
 ## 2. Delivery & spread
 
@@ -68,8 +65,8 @@ rotation of public resolvers and asks them to resolve the (decrypted) C2 domain:
   that order on every cycle, about one cycle per second while nothing answered, and never gave up. *(lab)*
 - **`4.4.8.8` is the odd one.** The first three are well-known public resolvers. `4.4.8.8` is not one I can
   identify; it reads like a transposition of Google's `8.8.4.4`, which does not appear anywhere in the
-  binary. If so, it is the author's typo, and a connection to `4.4.8.8:853` is something no ordinary client
-  makes.
+  binary. It was the author's typo: the December build has `8.8.4.4` in its place. A connection to
+  `4.4.8.8:853` is something no ordinary client makes.
 - **Its TLS client is distinctive and constant.** Every handshake was identical: TLS 1.3 only, no server
   name, three cipher suites with ChaCha20-Poly1305 first, x25519 only, and an ALPN value of `http/1.1`, which
   is not what DNS-over-TLS clients send. JA3 `2163b8136369ca58fec40c0fd708e6ef`, JA4
@@ -82,9 +79,7 @@ rotation of public resolvers and asks them to resolve the (decrypted) C2 domain:
 - **The certificate is not validated.** With the right cipher, the bot completed the handshake against a
   self-signed certificate and went on to send its query. So the encryption is there to hide the name from
   observers, not to authenticate the resolver. This also means a network that intercepts outbound TLS could
-  read the query, provided its proxy negotiates that one cipher. *(lab)* I got this wrong in between:
-  revision 2 read the first run's resets as certificate rejection, and revision 3 withdrew that. The
-  original reading from the code was right.
+  read the query, provided its proxy negotiates that one cipher. *(lab)*
 - **The query, observed.** Inside the session the bot asks for an A record for the C2 name with a fixed
   transaction ID `0x1234` and recursion desired, twice per cycle on separate connections. A passive sensor
   cannot see any of that; it sits inside TLS. *(lab)*
@@ -103,8 +98,7 @@ standard library — because it **isn't** standard:
   **offset 0 for both** the Poly1305 key **and** the data. That one deviation is why stock implementations
   fail at every offset.
 - The embedded config uses a **fixed (zero) nonce**; the wire channel uses a per-frame random nonce.
-- The 32-byte key is embedded **directly in `.rodata`** and used as-is (no KDF — a red herring I chased
-  briefly). *(I document the key's role and location and do not publish the key value.)*
+- The 32-byte key is embedded **directly in `.rodata`** and used as-is, with no key derivation. *(I document the key's role and location and do not publish the key value.)*
 
 **Frame format** (both directions): `[2-byte big-endian length][12-byte nonce][ciphertext][16-byte tag]`.
 The length field counts the ciphertext only: the first message I captured in the lab was 59 bytes, starting
@@ -121,8 +115,7 @@ verified on the first try, which confirmed the whole scheme was right.
 
 This is the genuinely portable lesson: **for any malware with emulatable, self-contained crypto routines,
 you don't need to port or out-think the algorithm — you can borrow the binary's own implementation as an
-oracle.** No detonation, no network, no risk of the sample doing anything but arithmetic in a sandbox. The
-same trick later cracked an unrelated family's length-seeded RC4.
+oracle.** No detonation, no network, no risk of the sample doing anything but arithmetic in a sandbox.
 
 ## 6. Attack capability & command protocol
 
@@ -157,8 +150,7 @@ class than a booter bot.
 - **Memory-resident, no persistence.** No init script, no cron, no self-copy — it survives a reboot only via
   re-infection. A ten-minute lab run as root confirmed it: nothing was written to cron, systemd, init or
   shell profiles. The binary stayed where it was dropped and did not delete itself. *(lab)*
-- The `.wdt` file it creates is a **`flock` single-instance lock**, *not* a watchdog (an easy misread —
-  I made it first and corrected it). This replaces Mirai's lock, which binds a local port. The code lists
+- The `.wdt` file it creates is a **`flock` single-instance lock**, not a watchdog.  The code lists
   four locations; in the lab it used the first that worked, `/dev/.wdt` (empty, mode 0600), and created no
   others. *(lab)*
 - The process shows as **`[net-worker]`**, brackets included, with its command line overwritten to match, and
@@ -173,14 +165,14 @@ IOCs are **defanged**. A reboot clears the memory-resident process but not the n
 
 | Category | Indicator |
 |---|---|
-| **C2** | `swissnet711911[.]top` → `195.178.110[.]90`, **TCP 443 (raw, not TLS)**. Domain last seen resolving 2026-11-24; host still up on 2026-12-05 according to third-party scan data. I have not contacted it since November. |
-| **Delivery** | Exposed Docker API (`:2375`): container `exec` + `chroot /host`, from `77.239.124[.]252`. Loader `77.239.124[.]124:8085`, paths `/x86sr` and `/a64sr` (retired by 2026-11-24). `argv[1]` = beacon tag. |
+| **C2** | `swissnet711911[.]top` → `195.178.110[.]90`, **TCP 443 (raw, not TLS)**. The domain still resolved to this address on 2026-12-23 and third-party scan data last showed the host up on 2026-12-04 *(public)*. I have not checked whether the control port answers since November. |
+| **Delivery** | Exposed Docker API (`:2375`): container `exec` + `chroot /host`, from `77.239.124[.]252`. Loader `77.239.124[.]124:8085`, paths `/x86sr` and `/a64sr` (those paths retired by 2026-11-24; the address stayed in use, section 11). `argv[1]` = beacon tag. |
 | **DoT resolution** | Outbound TLS 1.3 on **:853** to `9.9.9.9`, `1.1.1.1`, `8.8.8.8` and `4.4.8.8`, in that order, about once a second while unanswered; no server name; ALPN `http/1.1`; certificate not validated; no cleartext-DNS fallback. Inside the session: A query, transaction ID `0x1234` |
 | **DoT client fingerprint** | JA3 `2163b8136369ca58fec40c0fd708e6ef` · JA4 `t13i0306h1_55b375c5d22e_9d121e259885` |
 | **C2 link** | Connects about 2 seconds after resolving, sends one message at once (59 bytes in the lab), waits about 70 seconds for a reply, then closes, resolves again and reconnects, without backoff. Message layout `[2-byte ciphertext length][12-byte nonce][ciphertext][16-byte tag]`; first byte `0x00`, where TLS would send `0x16`. Non-standard ChaCha20-Poly1305 (keystream offset 0 for both the Poly1305 key and the data). |
 | **Host — files/proc** | lock file `/dev/.wdt` (fallbacks from code: `/var/tmp/`, `/data/local/tmp/`, `/mnt/mtd/`); process and command line **`[net-worker]`**, parent PID 1; `oom_score_adj=-1000`; an open `/dev/ptmx` pair at start-up |
 | **L7 flood traffic** | Chrome client-hint + `Sec-Fetch-*` header set with a ~9-entry User-Agent pool; `PRI * HTTP/2.0` preface; raw-socket floods with spoofed sources |
-| **Samples (SHA-256)** | `x86sr` `266fe91a1f1747cd65b57c603f43c3f641ca9cfed2cca342d0569334f1418bf3` · `a64sr` `637dc9b1d0792ccfcedb9f8e7d0aa594f463c918af4b73bfc1d25463a85f6bdc` (both on MalwareBazaar) |
+| **Samples (SHA-256)** | `x86sr` `266fe91a1f1747cd65b57c603f43c3f641ca9cfed2cca342d0569334f1418bf3` · `a64sr` `637dc9b1d0792ccfcedb9f8e7d0aa594f463c918af4b73bfc1d25463a85f6bdc` |
 
 When I checked on 2026-12-05, none of the C2 or loader addresses appeared on ThreatFox or URLhaus.
 
@@ -189,10 +181,15 @@ When I checked on 2026-12-05, none of the C2 or loader addresses appeared on Thr
 Rule files are in [`detection/`](detection/).
 
 - **YARA** ([`detection/swissnet.yar`](detection/swissnet.yar)): matches the ELF on its `.wdt` lock paths
-  together with the `[net-worker]` process name. It compiles cleanly (YARA 4.5.0), matches both builds on
+  together with the `[net-worker]` process name. It compiles cleanly (YARA 4.5.0), matches both first-build files (x86-64 and aarch64) on
   disk, matches the running process's memory, and matched nothing else in my store of other captured malware.
+  **It does not match the December build** (section 11): all seven of its strings are renamed there or moved
+  into the encrypted configuration.
 - **Suricata** ([`detection/swissnet.rules`](detection/swissnet.rules)): the DoT client's JA3 on port 853;
-  DoT to `4.4.8.8`; the C2 domain and address; and a hunt rule for the C2 framing on port 443.
+  DoT to `4.4.8.8`; the C2 domain and address; and a hunt rule for the C2 framing on port 443. The
+  `4.4.8.8` rule and the domain and address rules are for the first build only. The JA3 rule does not match the December build, whose JA3 is
+  `c41aae43cb1ed5aa0f8d13004632e3fc` (section 11). I could not test the framing rule against it: in the lab
+  the December build never got as far as contacting its C2.
 - **Captures**, both from the lab and sanitized (lab or neutral addresses, MAC addresses and timestamps
   neutralised, TCP checksums zeroed, so replay with checksum validation off, `-k none`):
   - [`detection/swissnet_dot_clienthello.pcap`](detection/swissnet_dot_clienthello.pcap): one DoT connection
@@ -205,14 +202,16 @@ Rule files are in [`detection/`](detection/).
 **The best hunting signals**, none of which needs a sample or is cleared by a reboot:
 
 1. **A server making DNS-over-TLS connections** on port 853, repeatedly and to all four resolvers in turn,
-   above all to `4.4.8.8`. Servers rarely speak DoT, and nothing legitimate targets that fourth address.
-2. **The DoT client's fingerprint**: the JA3/JA4 above, or more simply a TLS 1.3 ClientHello to port 853 with
-   no server name and ALPN `http/1.1`.
+   above all to `4.4.8.8` (first build only; the December build uses `8.8.4.4`). Servers rarely speak DoT,
+   and nothing legitimate targets `4.4.8.8`.
+2. **The DoT client's handshake.** Both builds send a TLS 1.3 ClientHello to port 853 with no server name
+   and ALPN `http/1.1`. The JA3 and JA4 above are the first build's; the December build's
+   are in section 11.
 3. **A non-TLS byte stream on TCP 443.** The C2 link uses port 443 without speaking TLS: the first client
    byte is `0x00`, not a TLS record header, and an unanswered bot retries about every 70 seconds, each time
    after a fresh round of DoT.
 4. **A process named `[net-worker]`** that is not a kernel thread (it has an executable and open sockets),
-   holding a lock on `/dev/.wdt`.
+   holding a lock on `/dev/.wdt` (first build; the December build's process is `package_daemon`).
 
 **What has been tested** (Suricata 7.0.3; all five rules load without errors):
 
@@ -220,10 +219,8 @@ Rule files are in [`detection/`](detection/).
   capture; and the framing hunt rule, on the bot's real first C2 message and on the published capture of it.
 - *Confirmed silent, as intended:* the C2 domain rule. The bot's own lookup is inside TLS, so that rule only
   catches other software resolving the name.
-- *About the framing hunt rule:* its first version assumed the length field covered the whole message and
-  did not fire on the real one, because the field counts only the ciphertext. The revised rule allows for
-  the nonce and tag. It fires on the real message and stays silent on a TLS ClientHello and on a frame of
-  the old, wrong shape. It is still a hunt rule: other protocols on port 443 could share the layout.
+- *About the framing hunt rule:* it fires on the real message and stays silent on a TLS ClientHello. It is a
+  hunt rule: other protocols on port 443 could share the layout.
 - *Not testable in the lab:* the C2 address rule, since the bot was pointed at a lab address.
 
 ## 10. Confidence & caveats
@@ -235,39 +232,104 @@ Rule files are in [`detection/`](detection/).
 - **From static analysis of the x86-64 build:** the config-crypto break (the authentication tag verified);
   the command set including the `0x19` remote shell and the operator-gated scanner; the C2 framing; and the
   "bypass = realism, not challenge-solving" finding.
-- **The Mirai relationship**, from a function-by-function comparison against Mirai's leaked source. Shared in
-  structure: the raw SYN scanner (xorshift random targets, an exclusion table, hand-built SYN packets) and the
-  rival-killing technique (walk `/proc`, kill other copies). Not shared: the flood routines, the C2 protocol,
-  the config protection (Mirai's XOR string table is absent), name resolution, the single-instance lock, and
-  the process-name handling. That is why I call it a descendant and not a variant.
+- **No evidence of Mirai code.** Two routines resemble Mirai's in structure, as they resemble many IoT bots':
+  a raw SYN scanner (random targets, an exclusion table, hand-built SYN packets) and a routine that walks
+  `/proc` and kills other bots. I checked four of Mirai's mechanisms against its published source, not all of
+  it. Mirai detects another copy of itself by binding port 48101 (`bot/main.c`); this bot takes a file lock on
+  `/dev/.wdt`, and that port number does not occur in its binary. Mirai hides its strings and its list of
+  logins behind a fixed four-byte key (`bot/table.c`, `bot/scanner.c`); that key does not occur in the binary,
+  there is no list of logins, and the configuration is protected by an authenticated cipher. The scanner's
+  random-number routine is the one point of likeness: Mirai's is a four-word xorshift with shifts of 11, 8
+  and 19 (`bot/rand.c`); this bot's is the textbook 32-bit xorshift with shifts of 13, 17 and 5. *(code)*
 - **Not done or not known:** the server's side of the C2 exchange was not reproduced in the lab; no command
   was ever sent to the bot, so the floods, the
   shell and the scanner are described from code; the exact method label for each of the five L3/L4 workers
   was not individually decoded; the aarch64 sibling is confirmed by shared markers and by the YARA rule, not
   independently decompiled or run; which TLS implementation the DoT client uses.
-- **Naming & attribution:** "swissnet" is a **behavioural** label from its C2 string — **not** a vendor family
-  name and **not** an actor attribution. No author, handle, or nationality is claimed. Hosting-range and
-  shared-public-crypto-tooling overlaps with other families are noted as *infrastructure/tooling*
-  coincidences, not identity.
+- **Naming:** "swissnet" is my label, from the first build's C2 name.
+
+## 11. A second build (December 2026)
+
+A second build reached my honeypots in December. It is the same program moved on.
+
+**Delivery** *(sensor)*
+
+| | |
+|---|---|
+| Seen | 8, 9 and 13 December 2026 |
+| Method | Telnet sessions from `77.239.124[.]124`, the loader address of the first build. The first build came through an exposed Docker API. |
+| Volume | a few dozen sessions |
+| What arrived | two 32-bit ARM variants, one of them with a RandomX miner; both were rebuilt the same day (9 December). |
+| Marker | before downloading, the delivery checks for a file `.ol.log` in `/tmp`, `/dev`, `/`, `/mnt/mtd`, `/mnt/mtdblock` and `/mnt`. The name is in the delivery commands, not in the bot. |
+
+I compared the December build with the published analysis of Ngioweb, a documented proxy-botnet family (Netlab 360, "An Analysis of Linux.Ngioweb Botnet",
+June 2019) and it does not match. Ngioweb encrypts its traffic with AES behind a 16-byte header carrying a
+fixed marker, finds its servers through a domain-generation algorithm over ordinary DNS, and exists to relay
+other people's traffic. This build has none of those: no such header or key in the file, one fixed C2 name
+resolved over DNS-over-TLS, and ChaCha20-Poly1305 for its traffic. I did not compare it with later Ngioweb
+variants. *(code, public)*
+
+**What it keeps** *(code)*
+
+- The same non-standard ChaCha20-Poly1305 construction, for the configuration and for the control channel.
+- The `.wdt` lock file and the `oom_score_adj` setting.
+- C2 resolution over DNS-over-TLS on port 853 with the fixed transaction ID `0x1234`. In a lab run the
+  December build tried `8.8.8.8:853` first, then `8.8.4.4`, `9.9.9.9` and `1.1.1.1`, each with a TLS 1.3
+  handshake. *(lab)*
+- The loader address.
+
+**What it changes** *(code)*
+
+| | First build | December build |
+|---|---|---|
+| Architecture | x86-64, aarch64 | 32-bit ARM |
+| C2 name | `swissnet711911[.]top` | `ordercatgo[.]duckdns[.]org` |
+| Process name | `[net-worker]` | `package_daemon`; the miner variant also carries the name `[kworker/u4:9]` |
+| Resolvers | `9.9.9.9`, `1.1.1.1`, `8.8.8.8`, `4.4.8.8`, in that order | `8.8.8.8`, `8.8.4.4`, `9.9.9.9`, `1.1.1.1`, in that order *(lab)* |
+| DoT client | three cipher suites; JA3 `2163b8136369ca58fec40c0fd708e6ef` | fifteen cipher suites; JA3 `c41aae43cb1ed5aa0f8d13004632e3fc`, JA4 `t13i1514h1_8daaf6152771_598b4460cd97` *(lab)* |
+| Lock-file paths, `oom_score_adj` path | readable in the file | inside the encrypted configuration |
+| Command `0x19` | remote shell | absent from one variant; in the miner variant it starts a network relay |
+| Mining | none | the miner variant takes its pool and wallet from the C2 |
+| Persistence | none *(lab)* | `/etc/rc.local`, and a copy of itself in `/tmp`, `/var/tmp`, `/dev/shm` or `/data/local/tmp` |
+
+**Its control server** *(public)*
+
+| | |
+|---|---|
+| Name | `ordercatgo[.]duckdns[.]org`, TCP 443 |
+| Movement | re-pointed to a new address between 15 and 22 December 2026 |
+| Where | a hosting provider's range (announced by AS19318) registered in early December |
+| Third-party scan data | none for the new address |
+
+I publish the name and not the addresses it has pointed to. I know them only as answers to that name, and a
+dynamic-DNS name can be pointed at anyone's machine.
+
+As of 23 December 2026 the name still resolved to the new address. I have not checked whether a control
+server answers at that address, and I have seen no deliveries of this build since 13 December.
+
+**Indicators for the December build**
+
+| Category | Indicator |
+|---|---|
+| **C2** | `ordercatgo[.]duckdns[.]org`, TCP 443 |
+| **Process** | `package_daemon`; in the miner variant also `[kworker/u4:9]` |
+| **Delivery** | Telnet from `77.239.124[.]124`; marker file `.ol.log` in the six directories above |
+| **DoT resolution** | TLS 1.3 on **:853** to `8.8.8.8`, `8.8.4.4`, `9.9.9.9` and `1.1.1.1`, in that order; no server name; ALPN `http/1.1`; transaction ID `0x1234` |
+| **DoT client fingerprint** | JA3 `c41aae43cb1ed5aa0f8d13004632e3fc` · JA4 `t13i1514h1_8daaf6152771_598b4460cd97` |
+
+## 12. What the control server did with a client that was not a bot
+
+In mid-November the first build's control server accepted my client and kept a session. The client sent no
+attack traffic. Within about a day the server began refusing it at
+registration, and it refused a second, fresh client the same way. I did not determine why: the operator may
+have been screening clients, or the server's key or build may have changed. The December build's own code,
+from start-up to registration, contains no check for a debugger, a virtual machine or a honeypot. *(code)*
 
 ## Revision history
 
-- **Revision 4 (2026-12-05).** A second lab run settled the certificate question by observation: with a
-  cipher the bot can perform, it completed the handshake against a self-signed certificate, so it does not
-  validate. Added the observed DNS query, the first C2 message with its timing and a capture of it, and
-  corrected the meaning of the length field. The framing hunt rule was revised to match and now fires on the
-  real message.
-- **Revision 3 (2026-12-05).** Withdrew revision 2's certificate "correction". The connection reset seen in
-  the lab is explained by the stand-in resolver choosing a cipher the bot cannot perform, not by a
-  certificate check, so the question is open again and the report says so. Recorded that the JA3 rule fires.
-- **Revision 2 (2026-12-05).** Added results from an isolated lab run: the DoT client's TLS fingerprint and
-  behaviour, a published capture, host observations, and rule tests against real traffic. **Corrected:**
-  revision 1 said the bot does not validate the resolver's certificate; in the lab it rejected a self-signed
-  one. Revision 1 also listed four lock files; only the first usable one is created.
-- **Revision 1 (2026-12-05).** Initial publication.
+See [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
-*Analysed from a single honeypot capture: static analysis, plus one contained lab run in which the sample
-was never sent a command. One vantage point — a snapshot, not a census. Detection content is free for
-defenders to use. No malware binaries are distributed in this repository.*
+*Analysed from honeypot captures: static analysis, plus contained lab runs in which the samples were never
+sent a command. Detection content is free for defenders to use.*
