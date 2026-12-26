@@ -13,6 +13,10 @@
 # swissnet_c2_first_message.pcap) and stays silent on a TLS ClientHello. Captures in this
 # directory have zeroed TCP checksums: replay with -k none. The JA3 rule needs ja3
 # fingerprinting enabled in suricata.yaml.
+#
+# The December 2026 build described in the report (section 11): the JA3 rule does not match
+# it; the 4.4.8.8, domain and address rules are for the first build only; the framing rule
+# was not tested against it.
 # SIDs are in a placeholder range (4400000+); renumber for your ruleset.
 
 # The bot's DNS-over-TLS client. Every handshake in the lab was identical: TLS 1.3 only,
